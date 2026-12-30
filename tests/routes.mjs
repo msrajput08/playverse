@@ -1,0 +1,146 @@
+import { chromium } from "playwright";
+import { database } from "./db.js";
+import worker from "../dist/server/index.js";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { codes, entry, slugs, origin } from "../src/catalog.js";
+const db = database(),
+  errors = [];
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH,
+  args: ["--disable-webgl"],
+});
+const sites = "https://playverse-arcade.corkynashi128.chatgpt.site";
+const sitemap = readFileSync("dist/client/sitemap.xml", "utf8");
+for (const lang of codes)
+  for (const [i] of slugs.entries()) {
+    const { path, name } = entry(lang, i);
+    const html = readFileSync("dist/client" + path + "index.html", "utf8");
+    assert.ok(sitemap.includes("<loc>" + origin + path + "</loc>"));
+    assert.ok(
+      html.includes('<link rel="canonical" href="' + origin + path + '">'),
+    );
+    assert.equal(html.match(/<link rel="alternate"/g)?.length, 9);
+    assert.ok(html.includes("<h1>" + name + "</h1>"));
+    assert.equal(html.match(/<title>/g)?.length, 1);
+  }
+async function tab(width) {
+  const p = await browser.newPage({ viewport: { width, height: 860 } });
+  p.setDefaultTimeout(6500);
+  p.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.error(e.stack?.slice(0, 300));
+  });
+  await p.addInitScript(() => {
+    localStorage.setItem("playverse.analyticsConsent", "decline");
+    localStorage["pv2-appearance"] = JSON.stringify({
+      skin: 2,
+      style: 0,
+      layout: 0,
+      three: false,
+    });
+  });
+  await p.route("**/*", async (route) => {
+    const req = route.request(),
+      url = new URL(req.url());
+    if (url.origin === sites) {
+      const resp = await worker.fetch(
+        new Request(url, {
+          method: req.method(),
+          headers: await req.allHeaders(),
+          body: req.postData(),
+        }),
+        { DB: db },
+      );
+      return route.fulfill({
+        status: resp.status,
+        headers: Object.fromEntries(resp.headers),
+        body: await resp.text(),
+      });
+    }
+    if (url.origin !== origin) return route.abort();
+    return route.fulfill({
+      path:
+        "dist/client" +
+        url.pathname +
+        (url.pathname.endsWith("/") ? "index.html" : ""),
+    });
+  });
+  return p;
+}
+const click = (p, name) => p.getByRole("button", { name, exact: true }).click();
+try {
+  const a = await tab(360),
+    b = await tab(1320);
+  for (const [i] of slugs.entries()) {
+    const lang = codes[i % 8];
+    const { name, path } = entry(lang, i);
+    await a.goto(origin + path);
+    await a.locator("[data-sq=e4]").waitFor({ state: "attached" });
+    assert.equal(await a.locator("h1").innerText(), name);
+    const overflow = await a.evaluate(
+      () => document.body.scrollWidth - innerWidth,
+    );
+    console.log(path, overflow, await a.locator("h2").first().innerText());
+    if (overflow > 1) errors.push(path + " overflow " + overflow);
+    if ([2, 5, 7, 10].includes(i))
+      await a.screenshot({ path: "/tmp/route" + i + ".jpg", fullPage: true });
+  }
+  await a.goto(origin + "/beat-my-chess/");
+  await click(a, "Start challenge");
+  await a.screenshot({ path: "/tmp/race.jpg", fullPage: true });
+  async function solve(p) {
+    const set = [];
+    for (let i = 0; i < 5; i++) {
+      await click(p, "Show hint");
+      const [from, to] = (await p.locator(".notice").innerText()).match(
+        /[a-h][1-8]/g,
+      );
+      set.push(from + to);
+      for (const sq of [from, to])
+        await p.locator("[data-sq=" + sq + "]").click();
+      if (await p.locator(".cover").count())
+        await click(
+          p,
+          (await p.locator(".notice").innerText())
+            .split(" to ")
+            .at(-1)
+            .replace(/^./, (c) => c.toUpperCase()),
+        );
+    }
+    await p.getByText("Rematch", { exact: true }).waitFor();
+    return set;
+  }
+  const moves = await solve(a);
+  const link = new URL(
+    await a.locator('a[href*="wa.me"]').getAttribute("href"),
+  ).searchParams
+    .get("text")
+    .split("\n")
+    .pop();
+  assert.ok(link.startsWith(origin + "/beat-my-chess/#v1-"));
+  await b.goto(link);
+  await click(b, "Start challenge");
+  assert.deepEqual(await solve(b), moves);
+  console.log("Shared round passed");
+  await a.goto(origin + "/chess-with-friends/");
+  await click(a, "Invite a friend");
+  const invite = await a.locator(".urlBox").inputValue();
+  assert.ok(invite.startsWith(origin + "/chess-with-friends/#invite="));
+  await b.goto(invite);
+  await click(b, "Join game");
+  for (const p of [a, b]) await p.locator("summary").click();
+  await a.locator(".chat input").fill("Good luck 👋");
+  await click(a, "Send");
+  await b.getByText("Good luck 👋").waitFor();
+  await b.screenshot({ path: "/tmp/chat.jpg", fullPage: true });
+  await click(b, "Report");
+  await b.getByText("Reported", { exact: true }).waitFor();
+  assert.ok(!(await b.locator(".chat input").count()));
+  await click(b, "Unmute");
+  await b.getByText("Good luck 👋").waitFor();
+  assert.deepEqual(errors, []);
+  console.log("Passed guest matchmaking, typed messages, mute and report");
+} finally {
+  await browser.close();
+}

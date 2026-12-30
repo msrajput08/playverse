@@ -38,7 +38,7 @@
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       function enablePlayverseAnalytics() {
-        if (document.getElementById('playverse-gtm')) return;
+        if (location.hash.startsWith('#invite=') || document.getElementById('playverse-gtm')) return;
         window.dataLayer.push({'gtm.start': Date.now(), event: 'gtm.js'});
         const script = document.createElement('script');
         script.id = 'playverse-gtm';

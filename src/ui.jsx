@@ -1,3 +1,4 @@
+import { t, liveSite, remote } from "./locale";
 import { useState, useEffect, useRef } from "react";
 import { Review } from "./Review";
 import { Piece } from "./Board";
@@ -60,7 +61,11 @@ export function Seat({
       {clock !== undefined ? (
         <em className="clock">{clock}</em>
       ) : (
-        hot && <em>{check ? "Check" : thinking ? "Thinking…" : "To move"}</em>
+        hot && (
+          <em>
+            {check ? t("Check") : thinking ? t("Thinking…") : t("To move")}
+          </em>
+        )
       )}
     </div>
   );
@@ -122,7 +127,7 @@ export function Frame({ children, title, close }) {
 }
 export function Appearance({ settings, set, close }) {
   return (
-    <Frame title="Appearance" close={close}>
+    <Frame title={t("Appearance")} close={close}>
       <div className="tabs">
         {[false, true].map((d) => (
           <button
@@ -130,13 +135,13 @@ export function Appearance({ settings, set, close }) {
             key={String(d)}
             onClick={() => set({ ...settings, three: d })}
           >
-            {d ? "3D table" : "2D board"}
+            {d ? t("3D table") : t("2D board")}
           </button>
         ))}
       </div>
       {settings.three !== false && (
         <label className="split">
-          Tilt{" "}
+          {t("Tilt")}{" "}
           <input
             type="range"
             min="20"
@@ -147,7 +152,7 @@ export function Appearance({ settings, set, close }) {
           {settings.tilt ?? 32}°
         </label>
       )}
-      <h4>Board</h4>
+      <h4>{t("Board")}</h4>
       <div className="tiles">
         {["Grove", "Fjord", "Walnut", "Orchid", "Onyx", "Sand"].map((v, i) => (
           <button
@@ -156,11 +161,11 @@ export function Appearance({ settings, set, close }) {
             onClick={() => set({ ...settings, skin: i })}
           >
             <i className={"swatch skin" + i} />
-            {v}
+            {t(v)}
           </button>
         ))}
       </div>
-      <h4>Pieces</h4>
+      <h4>{t("Pieces")}</h4>
       <div className="tiles">
         {(settings.three === false
           ? ["Sculpted", "Flat", "Classic"]
@@ -177,11 +182,11 @@ export function Appearance({ settings, set, close }) {
               <Piece type="n" color="w" style={i} />
               <Piece type="q" color="b" style={i} />
             </span>
-            {v}
+            {t(v)}
           </button>
         ))}
       </div>
-      <h4>Layout</h4>
+      <h4>{t("Layout")}</h4>
       <div className="tabs">
         {["Standard", "Left panel", "Focus"].map((v, i) => (
           <button
@@ -189,14 +194,14 @@ export function Appearance({ settings, set, close }) {
             className={settings.layout === i ? "active" : ""}
             onClick={() => set({ ...settings, layout: i })}
           >
-            {v}
+            {t(v)}
           </button>
         ))}
       </div>
       {["Show coordinates", "Highlight legal moves", "Animate moves"].map(
         (v, i) => (
           <label key={i} className="split">
-            {v}
+            {t(v)}
             <input
               type="checkbox"
               checked={!settings["hide" + i]}
@@ -208,7 +213,7 @@ export function Appearance({ settings, set, close }) {
         ),
       )}
       <button className="primary" onClick={close}>
-        Done
+        {t("Done")}
       </button>
     </Frame>
   );
@@ -236,7 +241,7 @@ export function History({ game, review, setReview, fork, finished, side }) {
   return (
     <div className="history">
       <div className="split">
-        <h4>Moves</h4>
+        <h4>{t("Moves")}</h4>
         <a
           title="Download game"
           href={
@@ -251,7 +256,7 @@ export function History({ game, review, setReview, fork, finished, side }) {
       </div>
       <div className="moves" ref={scroll}>
         {n === 0 ? (
-          <p>Move a piece to begin.</p>
+          <p>{t("Move a piece to begin.")}</p>
         ) : (
           lines.map(
             (m, i) =>
@@ -311,16 +316,30 @@ export function History({ game, review, setReview, fork, finished, side }) {
 export function fromMove(s) {
   return { from: s.slice(0, 2), to: s.slice(2, 4), promotion: s[4] || "q" };
 }
+let seat = "";
+try {
+  seat = localStorage.getItem("pv2-seat") || "";
+} catch {}
 export async function api(op, params = {}) {
-  const res = await fetch("/api/play", {
+  const res = await fetch(remote ? liveSite + "/api/guest" : "/api/play", {
+    credentials: remote ? "omit" : "same-origin",
     method: "POST",
     signal:
       typeof AbortSignal.timeout === "function"
         ? AbortSignal.timeout(12500)
         : undefined,
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(remote && seat ? { "X-Playverse-Seat": seat } : {}),
+    },
     body: JSON.stringify({ op, ...params }),
   });
+  if (remote && res.headers.has("x-playverse-seat")) {
+    seat = res.headers.get("x-playverse-seat");
+    try {
+      localStorage.setItem("pv2-seat", seat);
+    } catch {}
+  }
   if (res.status >= 500)
     throw Error("Online service unavailable. Try again shortly.");
   const body = await res.json();
@@ -328,7 +347,7 @@ export async function api(op, params = {}) {
   return body;
 }
 export const day = () => new Date().toISOString().slice(0, 10);
-export const textSide = (c) => (c === "w" ? "White" : "Black");
+export const textSide = (c) => (c === "w" ? t("White") : t("Black"));
 export function Controls({ hint, undo, flip, paint }) {
   return (
     <div className="control">
@@ -342,7 +361,7 @@ export function Controls({ hint, undo, flip, paint }) {
           action !== undefined && (
             <button key={v} onClick={action || undefined} disabled={!action}>
               <Icon />
-              {v}
+              {t(v)}
             </button>
           ),
       )}

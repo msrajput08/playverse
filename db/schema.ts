@@ -30,6 +30,7 @@ export const matches = sqliteTable(
     moves: text().notNull(),
     positions: text().notNull(),
     samples: text().notNull().default("[]"),
+    chat: text().notNull().default("[]"),
     updated: integer().notNull(),
     wc: integer().notNull(),
     bc: integer().notNull(),
@@ -67,3 +68,12 @@ export const seenPuzzles = sqliteTable(
   },
   (t) => [index("seen_by_owner").on(t.owner)],
 );
+
+export const chatReports = sqliteTable("chat_reports", {
+  id: text().primaryKey(),
+  game: text().notNull(),
+  subject: text().notNull(),
+  reporter: text().notNull(),
+  created: integer().notNull(),
+  message: text().notNull(),
+});

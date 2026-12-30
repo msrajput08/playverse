@@ -1,0 +1,136 @@
+import { rows, route, origin, pathFor, codes, entry } from "./catalog.js";
+export const { lang, index: pageIndex } = route(location.pathname);
+const translations = rows(`
+Play|Jugar|खेलें|Jogar|Spielen|Jouer|Main|العب
+Puzzles|Problemas|पहेलियाँ|Problemas|Aufgaben|Problèmes|Teka-teki|ألغاز
+Online|En línea|ऑनलाइन|Online|Online|En ligne|Online|مباشر
+Rankings|Ranking|रैंकिंग|Ranking|Rangliste|Classement|Peringkat|الترتيب
+Guest|Invitado|अतिथि|Visitante|Gast|Invité|Tamu|ضيف
+Account|Cuenta|खाता|Conta|Konto|Compte|Akun|الحساب
+New game|Nueva partida|नया खेल|Nova partida|Neue Partie|Nouvelle partie|Gim baru|مباراة جديدة
+Computer|Computadora|कंप्यूटर|Computador|Computer|Ordinateur|Komputer|الكمبيوتر
+Pass & play|Por turnos|बारी-बारी|Revezar|Zu zweit|À deux|Bergiliran|بالتناوب
+Difficulty|Dificultad|कठिनाई|Dificuldade|Spielstärke|Difficulté|Kesulitan|الصعوبة
+Play as|Jugar con|रंग चुनें|Jogar com|Farbe|Couleur|Pilih warna|اختر اللون
+White|Blancas|सफ़ेद|Brancas|Weiß|Blancs|Putih|أبيض
+Black|Negras|काले|Pretas|Schwarz|Noirs|Hitam|أسود
+Random|Al azar|कोई भी|Aleatório|Zufall|Aléatoire|Acak|عشوائي
+First steps|Primeros pasos|पहला कदम|Primeiros passos|Erste Schritte|Premiers pas|Langkah awal|الخطوات الأولى
+Beginner|Principiante|शुरुआती|Iniciante|Anfänger|Débutant|Pemula|مبتدئ
+Intermediate|Intermedio|मध्यम|Intermediário|Mittel|Intermédiaire|Menengah|متوسط
+Advanced|Avanzado|उन्नत|Avançado|Fortgeschritten|Avancé|Lanjutan|متقدم
+Expert|Experto|विशेषज्ञ|Especialista|Experte|Expert|Ahli|خبير
+Master|Maestro|मास्टर|Mestre|Meister|Maître|Master|أستاذ
+Level|Nivel|स्तर|Nível|Stufe|Niveau|Level|المستوى
+Start game|Empezar|खेल शुरू करें|Iniciar partida|Partie starten|Commencer|Mulai|ابدأ اللعب
+Play online|Jugar en línea|ऑनलाइन खेलें|Jogar online|Online spielen|Jouer en ligne|Main online|العب عبر الإنترنت
+You|Tú|आप|Você|Du|Vous|Anda|أنت
+Flip|Girar|पलटें|Virar|Drehen|Retourner|Balik|اقلب
+Undo|Deshacer|वापस|Desfazer|Zurück|Annuler|Urungkan|تراجع
+Hint|Pista|संकेत|Dica|Tipp|Indice|Petunjuk|تلميح
+Style|Estilo|स्टाइल|Estilo|Stil|Style|Gaya|النمط
+Moves|Jugadas|चालें|Lances|Züge|Coups|Langkah|النقلات
+Daily challenge|Reto diario|आज की चुनौती|Desafio diário|Tagesaufgabe|Défi du jour|Tantangan harian|تحدي اليوم
+Daily Five|Cinco al día|रोज़ पाँच|Cinco por dia|Tägliche fünf|Cinq par jour|Lima harian|خمسة يوميًا
+solved|resueltos|हल हुए|resolvidos|gelöst|résolus|selesai|محلولة
+Endless|Sin fin|अनंत|Sem fim|Endlos|Infini|Tanpa akhir|بلا نهاية
+Mate in 2|Mate en 2|दो चाल में मात|Mate em 2|Matt in 2|Mat en 2|Mat dalam 2|مات في نقلتين
+Mate in one|Mate en una|एक चाल में मात|Mate em um|Matt in 1|Mat en un|Mat satu langkah|مات في نقلة
+Show hint|Mostrar pista|संकेत दिखाएँ|Mostrar dica|Tipp zeigen|Voir un indice|Lihat petunjuk|أظهر تلميحًا
+Continue|Continuar|आगे बढ़ें|Continuar|Weiter|Continuer|Lanjut|متابعة
+Your move|Tu turno|आपकी चाल|Sua vez|Du bist am Zug|À vous|Giliran Anda|دورك
+To move|Turno|चाल|A jogar|Am Zug|Au trait|Giliran|الدور
+to move|al turno|की चाल|a jogar|am Zug|au trait|melangkah|يلعب
+Thinking…|Pensando…|सोच रहा है…|Pensando…|Denkt nach…|Réflexion…|Berpikir…|يفكر…
+Check|Jaque|शह|Xeque|Schach|Échec|Skak|كش
+Checkmate!|¡Jaque mate!|शह और मात!|Xeque-mate!|Schachmatt!|Échec et mat !|Skakmat!|كش مات!
+Look at|Mira|देखें|Veja|Sieh dir an|Regardez|Lihat|انظر إلى
+Try again|Reintentar|फिर से प्रयास करें|Tentar de novo|Erneut versuchen|Réessayer|Coba lagi|حاول مجددًا
+Opponent|Rival|प्रतिद्वंद्वी|Adversário|Gegner|Adversaire|Lawan|الخصم
+Casual|Amistosa|सामान्य|Casual|Ungewertet|Amicale|Santai|ودية
+Rated|Puntuada|रेटेड|Valendo pontos|Gewertet|Classée|Berperingkat|مصنفة
+Find opponent|Buscar rival|खिलाड़ी खोजें|Buscar adversário|Gegner suchen|Trouver un adversaire|Cari lawan|ابحث عن خصم
+Invite a friend|Invitar a un amigo|दोस्त को बुलाएँ|Convidar amigo|Freund einladen|Inviter un ami|Undang teman|ادعُ صديقًا
+Copy invite link|Copiar invitación|लिंक कॉपी करें|Copiar convite|Link kopieren|Copier le lien|Salin undangan|انسخ الدعوة
+Join game|Unirme|खेल में जुड़ें|Entrar na partida|Beitreten|Rejoindre|Bergabung|انضم
+World rankings|Ranking mundial|विश्व रैंकिंग|Ranking mundial|Weltrangliste|Classement mondial|Peringkat dunia|الترتيب العالمي
+Worldwide matchmaking|Partidas mundiales|दुनिया भर में खेलें|Partidas mundiais|Weltweit spielen|Jeu mondial|Laga global|اللعب العالمي
+Cancel search|Cancelar búsqueda|खोज रोकें|Cancelar busca|Suche beenden|Annuler la recherche|Batalkan|إلغاء البحث
+Offer draw|Ofrecer tablas|ड्रॉ का प्रस्ताव|Oferecer empate|Remis anbieten|Proposer la nulle|Tawarkan remis|اعرض التعادل
+Accept draw|Aceptar tablas|ड्रॉ स्वीकारें|Aceitar empate|Remis annehmen|Accepter la nulle|Terima remis|اقبل التعادل
+Resign|Abandonar|हार मानें|Desistir|Aufgeben|Abandonner|Menyerah|استسلم
+Opponent’s move|Turno rival|प्रतिद्वंद्वी की चाल|Vez do adversário|Gegner am Zug|À l’adversaire|Giliran lawan|دور الخصم
+Draw|Tablas|ड्रॉ|Empate|Remis|Nulle|Remis|تعادل
+You won|Ganaste|आप जीते|Você venceu|Gewonnen|Victoire|Anda menang|فزت
+You lost|Perdiste|आप हारे|Você perdeu|Verloren|Défaite|Anda kalah|خسرت
+Chat|Chat|चैट|Chat|Chat|Discussion|Obrolan|الدردشة
+Mute|Silenciar|म्यूट|Silenciar|Stumm|Masquer|Bisukan|كتم
+Unmute|Activar|अनम्यूट|Ativar|Einblenden|Afficher|Aktifkan|إلغاء الكتم
+Report|Denunciar|रिपोर्ट|Denunciar|Melden|Signaler|Laporkan|إبلاغ
+Reported|Denunciado|रिपोर्ट किया|Denunciado|Gemeldet|Signalé|Dilaporkan|تم الإبلاغ
+Send|Enviar|भेजें|Enviar|Senden|Envoyer|Kirim|إرسال
+Keep personal details private.|No compartas datos personales.|निजी जानकारी साझा न करें।|Não compartilhe dados pessoais.|Keine persönlichen Daten teilen.|Gardez vos informations privées.|Jaga kerahasiaan data pribadi.|لا تشارك معلوماتك الشخصية.
+Sign in|Iniciar sesión|साइन इन करें|Entrar|Anmelden|Se connecter|Masuk|تسجيل الدخول
+Sign out|Cerrar sesión|साइन आउट|Sair|Abmelden|Se déconnecter|Keluar|تسجيل الخروج
+Appearance|Apariencia|दिखावट|Aparência|Darstellung|Apparence|Tampilan|المظهر
+Board|Tablero|बोर्ड|Tabuleiro|Brett|Plateau|Papan|الرقعة
+Pieces|Piezas|मोहरें|Peças|Figuren|Pièces|Bidak|القطع
+Layout|Diseño|लेआउट|Layout|Layout|Disposition|Tata letak|التخطيط
+Tilt|Ángulo|झुकाव|Ângulo|Neigung|Inclinaison|Kemiringan|الميل
+Start challenge|Empezar reto|चुनौती शुरू करें|Iniciar desafio|Duell starten|Lancer le défi|Mulai tantangan|ابدأ التحدي
+Share|Compartir|साझा करें|Compartilhar|Teilen|Partager|Bagikan|مشاركة
+Copy link|Copiar enlace|लिंक कॉपी करें|Copiar link|Link kopieren|Copier le lien|Salin tautan|نسخ الرابط
+Copied!|¡Copiado!|कॉपी हो गया!|Copiado!|Kopiert!|Copié !|Disalin!|تم النسخ!
+Rematch|Revancha|फिर से खेलें|Revanche|Revanche|Revanche|Main lagi|إعادة
+New challenge|Nuevo reto|नई चुनौती|Novo desafio|Neues Duell|Nouveau défi|Tantangan baru|تحدٍ جديد
+Download story|Descargar historia|स्टोरी डाउनलोड करें|Baixar story|Story speichern|Télécharger la story|Unduh cerita|تحميل القصة
+Streak|Racha|लगातार दिन|Sequência|Serie|Série|Runtun|أيام متتالية
+Target|Objetivo|लक्ष्य|Meta|Ziel|Objectif|Target|الهدف
+First tries|Al primer intento|पहली कोशिश|De primeira|Ersttreffer|Du premier coup|Percobaan pertama|أول محاولة
+Move a piece to begin.|Mueve una pieza para empezar.|शुरू करने के लिए चाल चलें।|Mova uma peça para começar.|Ziehe eine Figur zum Start.|Déplacez une pièce pour commencer.|Gerakkan bidak untuk memulai.|حرّك قطعة للبدء.
+Game review|Análisis|खेल विश्लेषण|Análise|Partieanalyse|Analyse|Analisis|تحليل المباراة
+Analyze game|Analizar partida|विश्लेषण करें|Analisar partida|Partie analysieren|Analyser la partie|Analisis laga|حلل المباراة
+Back to game|Volver a la partida|खेल पर लौटें|Voltar à partida|Zurück zur Partie|Revenir au jeu|Kembali bermain|العودة للعب
+Play another|Otra partida|फिर से खेलें|Jogar outra|Neue Partie|Rejouer|Main lagi|العب مجددًا
+Local player|Jugador local|स्थानीय खिलाड़ी|Jogador local|Lokal|Joueur local|Pemain lokal|لاعب محلي
+Checkmate|Jaque mate|शह और मात|Xeque-mate|Schachmatt|Échec et mat|Skakmat|كش مات
+Finding a player…|Buscando rival…|खिलाड़ी खोज रहे हैं…|Buscando adversário…|Gegnersuche…|Recherche en cours…|Mencari lawan…|جارٍ البحث…
+Looking for a player|Buscando rival|खिलाड़ी की तलाश|Buscando adversário|Gegnersuche|Recherche en cours|Mencari lawan|البحث عن خصم
+Chess invitation|Invitación|शतरंज का निमंत्रण|Convite|Einladung|Invitation|Undangan|دعوة شطرنج
+Back to matchmaking|Volver|वापस जाएँ|Voltar|Zurück|Retour|Kembali|رجوع
+Draw offered|Tablas ofrecidas|ड्रॉ का प्रस्ताव भेजा|Empate proposto|Remis angeboten|Nulle proposée|Remis ditawarkan|تم عرض التعادل
+Clocks run while you are away.|El reloj sigue si te vas.|आपके जाने पर भी घड़ी चलती रहेगी।|O relógio continua se você sair.|Die Uhr läuft weiter, wenn du gehst.|La pendule continue en votre absence.|Jam tetap berjalan saat Anda pergi.|الساعة تستمر أثناء غيابك.
+Share the link and keep this tab open.|Comparte el enlace y mantén abierta esta pestaña.|लिंक साझा करें और यह टैब खुला रखें।|Compartilhe o link e mantenha esta aba aberta.|Teile den Link und lass diesen Tab offen.|Partagez le lien et gardez cet onglet ouvert.|Bagikan tautan dan biarkan tab terbuka.|شارك الرابط وأبقِ الصفحة مفتوحة.
+The clock starts when you join.|El reloj empieza al unirte.|जुड़ते ही घड़ी शुरू होगी।|O relógio começa quando você entrar.|Die Uhr startet beim Beitritt.|La pendule démarre dès votre arrivée.|Jam mulai saat Anda bergabung.|تبدأ الساعة عند الانضمام.
+Last 20 messages saved. Reports go to review.|Se guardan los últimos 20 mensajes. Las denuncias pasan a revisión.|आखिरी 20 संदेश सेव होंगे। रिपोर्ट समीक्षा के लिए जाएगी।|As últimas 20 mensagens ficam salvas. Denúncias vão para análise.|Die letzten 20 Nachrichten werden gespeichert. Meldungen werden zur Prüfung eingereicht.|Les 20 derniers messages sont conservés. Les signalements sont soumis à examen.|20 pesan terakhir disimpan. Laporan dikirim untuk ditinjau.|تُحفظ آخر 20 رسالة وتُرسل البلاغات للمراجعة.
+3D table|Mesa 3D|3D बोर्ड|Mesa 3D|3D-Brett|Plateau 3D|Papan 3D|لوح ثلاثي الأبعاد
+2D board|Tablero 2D|2D बोर्ड|Tabuleiro 2D|2D-Brett|Plateau 2D|Papan 2D|لوح مسطح
+Show coordinates|Mostrar coordenadas|निर्देशांक दिखाएँ|Mostrar coordenadas|Koordinaten anzeigen|Afficher les coordonnées|Tampilkan koordinat|عرض الإحداثيات
+Highlight legal moves|Mostrar movimientos legales|वैध चालें दिखाएँ|Mostrar lances legais|Legale Züge zeigen|Afficher les coups légaux|Tampilkan langkah sah|عرض النقلات القانونية
+Animate moves|Animar jugadas|चाल का एनीमेशन|Animar lances|Züge animieren|Animer les coups|Animasi langkah|تحريك القطع
+Done|Listo|हो गया|Pronto|Fertig|Terminé|Selesai|تم
+Online history|Historial en línea|ऑनलाइन इतिहास|Histórico online|Online-Verlauf|Historique en ligne|Riwayat online|سجل المباريات
+Finished on this device|Partidas en este dispositivo|इस डिवाइस पर खेले गए खेल|Partidas neste dispositivo|Auf diesem Gerät|Sur cet appareil|Di perangkat ini|المباريات على الجهاز
+3D requires WebGL 2. Playing in 2D · Dismiss|3D requiere WebGL 2. Jugando en 2D · Cerrar|3D के लिए WebGL 2 चाहिए। 2D चालू है · बंद करें|3D requer WebGL 2. Em 2D · Fechar|3D benötigt WebGL 2. 2D aktiv · Schließen|La 3D nécessite WebGL 2. Mode 2D · Fermer|3D perlu WebGL 2. Mode 2D · Tutup|العرض ثلاثي الأبعاد يتطلب WebGL 2. الوضع المسطح مفعّل · إغلاق
+`);
+const dictionary = new Map(
+  translations.map((row) => [row[0], row[codes.indexOf(lang)]]),
+);
+export const t = (key) => dictionary.get(key) ?? key;
+export const local = (i) => pathFor(lang, i);
+export const name = (i) => entry(lang, i).name;
+export const detail = (i) => entry(lang, i).description;
+export const liveSite = "https://playverse-arcade.corkynashi128.chatgpt.site";
+export const remote = location.origin === origin;
+export const shareBase =
+  location.hostname === "localhost" ||
+  location.hostname === "127.0.0.1" ||
+  location.hostname.endsWith(".test")
+    ? location.origin
+    : origin;
+
+// No account identifiers, game codes, scores or messages are included.
+export function track(event) {
+  if (document.getElementById("playverse-gtm"))
+    window.dataLayer?.push({ event, language: lang });
+}

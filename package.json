@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build --outDir dist/client && node bundle.js",
+    "build": "vite build --outDir dist/client && node tools/pages.mjs dist/client && node bundle.js",
     "test": "node --test tests/*.test.js",
     "db:generate": "drizzle-kit generate",
-    "build:guest": "vite build --mode guest --outDir dist/guest",
+    "build:guest": "vite build --mode guest --outDir dist/guest && node tools/pages.mjs dist/guest",
     "test:browser": "npm run build && node tests/browser.mjs",
-    "fair:review": "node tools/review.mjs"
+    "fair:review": "node tools/review.mjs",
+    "test:routes": "npm run build && node tests/routes.mjs",
+    "shorts": "python3 tools/shorts.py"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",

@@ -1,10 +1,12 @@
+import { track } from "./locale";
+import { lang, pageIndex, shareBase, local, t, name, detail } from "./locale";
 import { useEffect, useState, useMemo } from "react";
 import { Chess } from "chess.js";
 import { Board } from "./Board";
 import { Seat, Controls, day, textSide } from "./ui";
 import { force } from "./generate";
 import { puzzles, ladder, transform, puzzleId, unseen } from "./trainer";
-import originals from "./puzzles.json";
+import originals from "./puzzles.json" with { type: "json" };
 import deep from "./deep.json";
 import { save, read, sound } from "./tools";
 import { Share2, Check, Lightbulb, ArrowRight } from "lucide-react";
@@ -111,9 +113,10 @@ export default function Puzzle({
       ? stats.daily
       : { day: today, list: [], missed: false };
   const [which, W] = useState(
-    location.hash === "#deep"
+    location.hash === "#deep" || (!location.hash && pageIndex === 7)
       ? "deep"
-      : location.hash === "#ladder"
+      : location.hash === "#ladder" ||
+          (!location.hash && [5, 6].includes(pageIndex))
         ? "ladder"
         : "daily",
   );
@@ -131,6 +134,7 @@ export default function Puzzle({
     profile?.member ? profile.alias : "guest",
   );
   function next(clean) {
+    track("puzzle_complete");
     const updated = {
       ...stats,
       deep: deepIndex + Number(which === "deep"),
@@ -149,15 +153,19 @@ export default function Puzzle({
     [copyText, CopyText] = useState("");
   function share() {
     const text =
-      "Playverse Daily Five · " +
+      "Playverse · " +
+      t("Daily Five") +
+      " · " +
       today +
       "\n" +
       daily.list.map((x) => (x ? "🟩" : "🟨")).join("") +
       "  " +
       score +
-      "/5 first tries\nCan you match my score? " +
-      location.origin +
-      "/#daily";
+      "/5 · " +
+      t("First tries") +
+      "\n" +
+      shareBase +
+      local(8);
     if (navigator.share) navigator.share({ text }).catch(() => CopyText(text));
     else if (navigator.clipboard)
       navigator.clipboard
@@ -174,7 +182,7 @@ export default function Puzzle({
             ? "Puzzle generation interrupted"
             : "Preparing a fresh puzzle…"}
         </h2>
-        {failed && <button onClick={retry}>Try again</button>}
+        {failed && <button onClick={retry}>{t("Try again")}</button>}
         <button onClick={() => W(which === "deep" ? "ladder" : "deep")}>
           Switch puzzle type
         </button>
@@ -193,7 +201,7 @@ export default function Puzzle({
     >
       <div className="tabs">
         {[
-          ["daily", "Daily five"],
+          ["daily", "Daily Five"],
           ["ladder", "Endless"],
           ["deep", "Mate in 2"],
         ].map(([id, name]) => (
@@ -213,14 +221,16 @@ export default function Puzzle({
               );
             }}
           >
-            {name}
+            {t(name)}
           </button>
         ))}
       </div>
       {which === "daily" ? (
         <>
           <span className="kicker">{today} · UTC</span>
-          <h2>{completed ? score + " / 5 first tries" : "Daily five"}</h2>
+          <h2>
+            {completed ? score + " / 5 · " + t("First tries") : t("Daily Five")}
+          </h2>
           <div className="progress">
             {[0, 1, 2, 3, 4].map((i) => (
               <i
@@ -242,12 +252,11 @@ export default function Puzzle({
           {completed ? (
             <>
               <p>
-                Five positions solved. Share your result without revealing the
-                moves.
+                {name(8)} · {score}/5
               </p>
               <button className="primary" onClick={share}>
                 <Share2 />
-                {copied ? "Copied!" : "Share my result"}
+                {copied ? t("Copied!") : t("Share")}
               </button>
               {copyText && <textarea readOnly value={copyText} />}
               <button
@@ -256,33 +265,41 @@ export default function Puzzle({
                   history.replaceState(null, "", "#ladder");
                 }}
               >
-                Keep solving
+                {t("Endless")}
               </button>
             </>
           ) : (
             <p>
-              One move to checkmate. Solve without a miss or hint for a green
-              square.
+              {lang === "en"
+                ? "One move to checkmate. Solve without a miss or hint for a green square."
+                : detail(8)}
             </p>
           )}
         </>
       ) : (
         <>
           <span className="kicker">
-            {which === "deep" ? "Forcing lines" : "Endless ladder"}
+            {which === "deep" ? name(7) : t("Endless")}
           </span>
-          <h2>Level {which === "deep" ? deepIndex + 1 : stats.level}</h2>
+          <h2>
+            {t("Level")} {which === "deep" ? deepIndex + 1 : stats.level}
+          </h2>
           <p>
-            {which === "deep"
-              ? "Force checkmate in two moves. Start with a check, then beat the reply."
-              : "Find the move that ends the game. Each solve opens another position."}
+            {lang !== "en"
+              ? detail(which === "deep" ? 7 : 6)
+              : which === "deep"
+                ? "Force checkmate in two moves. Start with a check, then beat the reply."
+                : "Find the move that ends the game. Each solve opens another position."}
           </p>
         </>
       )}
+      <a className="duel" href={local(11)}>
+        {name(11)} <ArrowRight />
+      </a>
     </Round>
   );
 }
-function Round({
+export function Round({
   fen,
   which,
   settings,
@@ -290,6 +307,7 @@ function Round({
   next,
   completed,
   missed,
+  onMate,
   children,
 }) {
   const [g] = useState(() => new Chess(fen)),
@@ -314,21 +332,29 @@ function Round({
         g.move(response);
         sound("move");
         S(1);
-        M("Now deliver checkmate.");
+        M(t("Mate in one"));
         return;
       }
     } else {
       g.move(move);
       if (g.isCheckmate()) {
+        if (onMate) {
+          onMate(clean);
+          return;
+        }
         V(true);
-        M("Checkmate!");
+        M(t("Checkmate!"));
         sound("capture");
         return;
       }
       g.undo();
     }
     sound("hit");
-    M("That move does not force mate. Try again.");
+    M(
+      lang === "en"
+        ? "That move does not force mate. Try again."
+        : t("Try again"),
+    );
     assist();
     S(step);
   }
@@ -342,7 +368,8 @@ function Round({
     assist();
     H(m.lan);
     M(
-      "Look at " +
+      t("Look at") +
+        " " +
         m.from +
         " → " +
         m.to +
@@ -367,10 +394,12 @@ function Round({
           side={turn}
           label={
             completed
-              ? "Daily complete"
+              ? which === "race"
+                ? name(11)
+                : t("Daily Five")
               : win
-                ? "Checkmate"
-                : textSide(turn) + " to move"
+                ? t("Checkmate")
+                : textSide(turn) + " " + t("to move")
           }
           hot={!win && !completed}
           style={settings.style}
@@ -400,17 +429,17 @@ function Round({
             <div className={"notice " + (win ? "win" : "")} aria-live="polite">
               {msg ||
                 (two
-                  ? "Mate in 2 · Check first"
-                  : "Mate in one · " + textSide(turn) + " to play")}
+                  ? t("Mate in 2") + " · " + t("Check")
+                  : t("Mate in one") + " · " + textSide(turn))}
             </div>
             {win ? (
               <button className="primary" onClick={() => next(clean)}>
-                Continue <ArrowRight />
+                {t("Continue")} <ArrowRight />
               </button>
             ) : (
               <button onClick={help}>
                 <Lightbulb />
-                Show hint
+                {t("Show hint")}
               </button>
             )}
           </>

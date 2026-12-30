@@ -1,3 +1,5 @@
+import { route, pathFor } from "../src/catalog.js";
+import { publicGuest } from "./guest.js";
 import { screen, assess } from "./fair.js";
 import { Chess } from "chess.js";
 const pools = { bullet: 60, blitz: 300, rapid: 600 };
@@ -315,13 +317,73 @@ export async function handle(request, db, now = Date.now()) {
   if (!g) return fail("Unknown match", 404);
   const color = g.white === uid ? "w" : "b",
     side = g.fen.split(" ")[1];
+  // Match chat never changes the chess position version or turn clock.
+  const chat = JSON.parse(g.chat);
+  if (data.op === "chat-report") {
+    const message = chat.find(
+      (m) => m.id === data.message && m.color !== color,
+    );
+    if (!message) return fail("Message unavailable", 404);
+    await stmt(
+      "INSERT OR IGNORE INTO chat_reports(id,game,subject,reporter,created,message) VALUES(?,?,?,?,?,?)",
+      id + ":" + message.id,
+      id,
+      color === "w" ? g.black : g.white,
+      uid,
+      now,
+      JSON.stringify(message),
+    ).run();
+    return reply({ ok: true });
+  }
+  if (data.op === "chat") {
+    if (g.result || now - g.updated >= g[side + "c"])
+      return fail("Chat closed", 409);
+    const text =
+      typeof data.text === "string"
+        ? data.text
+            .normalize("NFKC")
+            .replace(
+              /[\u0000-\u001f\u007f-\u009f\u200b\u202a-\u202e\u2066-\u2069]/gu,
+              " ",
+            )
+            .trim()
+        : "";
+    if (!text || text.length > 160) return fail("Use 1–160 characters");
+    if (
+      /@|https?:|www\.|\b[\w-]+\.[a-z]{2,}\b|(?:\p{N}[\s()+-]*){7}/iu.test(text)
+    )
+      return fail("Avoid links and contact details");
+    const own = chat.filter((m) => m.color === color);
+    if (
+      own.length &&
+      (now - own.at(-1).time < 2000 ||
+        own.filter((m) => now - m.time < 30000).length >= 6)
+    )
+      return fail("Please slow down", 429);
+    const updated = [
+      ...chat.slice(-19),
+      { color, time: now, id: crypto.randomUUID(), text },
+    ];
+    const saved = await stmt(
+      "UPDATE matches SET chat=? WHERE id=? AND chat=? AND result IS NULL RETURNING id",
+      JSON.stringify(updated),
+      id,
+      g.chat,
+    ).first();
+    if (!saved) return fail("Please send again", 409);
+    return reply({ ok: true, chat: updated });
+  }
   if (
     data.op === "poll" &&
     data.version === g.version &&
     !g.result &&
     now - g.updated < g[side + "c"]
   ) {
-    return reply({ same: true, elapsed: Math.max(0, now - g.updated) });
+    return reply({
+      same: true,
+      chat: data.lastChat === chat.at(-1)?.id ? undefined : chat,
+      elapsed: Math.max(0, now - g.updated),
+    });
   }
   if (data.op === "report") {
     if (!member || !g.rated || !g.result)
@@ -527,6 +589,7 @@ export async function handle(request, db, now = Date.now()) {
   return reply({
     id,
     version: g.version,
+    chat: JSON.parse(g.chat),
     mode: g.mode,
     rated: g.rated,
     color,
@@ -548,6 +611,8 @@ export async function handle(request, db, now = Date.now()) {
 export default {
   async fetch(request, env) {
     const u = new URL(request.url);
+    if (u.pathname === "/api/guest")
+      return publicGuest(request, env.DB, handle);
     if (u.pathname === "/api/play") {
       try {
         return await handle(request, env.DB);
@@ -562,6 +627,15 @@ export default {
           "cache-control": "no-cache",
         },
       });
+    const { index, lang } = route(u.pathname);
+    if (index >= 0 && u.pathname === pathFor(lang, index) && env.ASSETS) {
+      u.pathname += "index.html";
+      const response = await env.ASSETS.fetch(new Request(u, request));
+      if (response.ok) return response;
+      return new Response(HOME, {
+        headers: { "Content-Type": "text/html;charset=utf-8" },
+      });
+    }
     return env.ASSETS
       ? env.ASSETS.fetch(request)
       : new Response("Not found", { status: 404 });

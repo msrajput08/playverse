@@ -1,0 +1,83 @@
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { entry, slugs, codes, pathFor, origin, guide } from "../src/catalog.js";
+const dir = process.argv[2] || "dist/client";
+const template = readFileSync(dir + "/index.html", "utf8");
+const urls = [];
+for (const lang of codes)
+  for (const [i, slug] of slugs.entries()) {
+    const { name, description, path } = entry(lang, i);
+    const title = name + " · Playverse Chess";
+    const url = origin + path;
+    urls.push(url);
+    const tags = codes
+      .concat("x-default")
+      .map(
+        (c) =>
+          '<link rel="alternate" hreflang="' +
+          c +
+          '" href="' +
+          origin +
+          pathFor(c === "x-default" ? "en" : c, i) +
+          '">',
+      )
+      .join("\n");
+    const social = [
+      "og:title",
+      "og:description",
+      "og:site_name",
+      "og:type",
+      "og:url",
+      "og:image",
+      "twitter:title",
+      "twitter:description",
+      "twitter:card",
+      "twitter:image",
+    ];
+    const fields = [
+      title,
+      description,
+      "Playverse Chess",
+      "website",
+      url,
+      origin + "/daily.webp",
+      title,
+      description,
+      "summary_large_image",
+      origin + "/daily.webp",
+    ];
+    const html = template
+      .replace(
+        /<html lang="en">/,
+        '<html lang="' +
+          lang +
+          '" dir="' +
+          (lang === "ar" ? "rtl" : "ltr") +
+          '">',
+      )
+      .replace(
+        /<title>.*?<\/title>|<meta\s+(?:name="(?:description|twitter:[^"]+)"|property="og:[^"]+")[^>]*>|<link rel="canonical"[^>]*>|<script type="application\/ld\+json">.*?<\/script>/gs,
+        "",
+      )
+      .replace(
+        "</head>",
+        `<title>${title}</title>
+ <meta name="description" content="${description}">
+ <link rel="canonical" href="${url}">
+ ${tags}
+ ${social.map((f, j) => "<meta " + (j < 6 ? "property" : "name") + '="' + f + '" content="' + fields[j] + '">').join("\n")}
+ <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "VideoGame", name: title, description, inLanguage: lang, url, image: origin + "/daily.webp", genre: "Chess", applicationCategory: "GameApplication", operatingSystem: "Any", gamePlatform: "Web browser", isAccessibleForFree: true })}</script>
+ </head>`,
+      )
+      .replace(
+        '<div id="root"></div>',
+        '<div id="root">' + guide(lang, i) + "</div>",
+      );
+    mkdirSync(dir + path, { recursive: true });
+    writeFileSync(dir + path + "index.html", html);
+  }
+const sitemap =
+  '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+  urls.map((url) => "  <url><loc>" + url + "</loc></url>").join("\n") +
+  "\n</urlset>\n";
+writeFileSync(dir + "/sitemap.xml", sitemap);
+console.log("Generated", urls.length, "localized game pages");

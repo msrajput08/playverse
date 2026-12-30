@@ -1,3 +1,4 @@
+import { t } from "./locale";
 import { useState, useEffect } from "react";
 import { Chess } from "chess.js";
 import { ChartNoAxesCombined, ChevronRight, X } from "lucide-react";
@@ -61,7 +62,7 @@ export function Review({ game, setReview, review, side }) {
     return (
       <button onClick={() => Run(1)}>
         <ChartNoAxesCombined />
-        Analyze game
+        {t("Analyze game")}
       </button>
     );
   const ready = points.length === n + 1;
@@ -92,7 +93,7 @@ export function Review({ game, setReview, review, side }) {
           {error
             ? "Analysis interrupted"
             : ready
-              ? "Game review"
+              ? t("Game review")
               : "Analyzing " + Math.min(points.length, n) + " / " + n}
         </strong>
         <button aria-label="Close analysis" onClick={() => Run(0)}>

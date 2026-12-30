@@ -1,3 +1,6 @@
+import { track } from "./locale";
+import Chat from "./Chat";
+import { local, shareBase, pageIndex, t, detail, name } from "./locale";
 import { useEffect, useState, useRef, useMemo } from "react";
 import { Chess } from "chess.js";
 import { Board } from "./Board";
@@ -129,7 +132,7 @@ export default function Online({
   const [incoming, Incoming] = useState(() =>
     location.hash.startsWith("#invite=") ? location.hash.slice(8) : "",
   );
-  const link = invite ? location.origin + "/#invite=" + invite : "";
+  const link = invite ? shareBase + local(3) + "#invite=" + invite : "";
   const scroll = useRef();
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
@@ -155,6 +158,7 @@ export default function Online({
         rated,
         game: old?.id,
         version: old?.version,
+        lastChat: old?.chat?.at(-1)?.id,
         ...extra,
       });
       if (stale.current) return;
@@ -162,6 +166,7 @@ export default function Online({
       if (response.same) {
         const fresh = {
           ...old,
+          chat: response.chat || current.current?.chat || [],
           elapsed: response.elapsed,
           received: Date.now(),
         };
@@ -170,7 +175,10 @@ export default function Online({
         return;
       }
       I(response.invite || null);
-      if (op === "invite") Copy(false);
+      if (op === "invite") {
+        track("invite_created");
+        Copy(false);
+      }
       W(!!response.waiting);
       if (response.id) {
         if (old && response.moves.length > old.moves.length) sound("move");
@@ -250,7 +258,7 @@ export default function Online({
       <>
         <div className="boardArea onlinePreview">
           <Seat
-            label={waiting ? "Looking for a player" : "Opponent"}
+            label={waiting ? t("Looking for a player") : t("Opponent")}
             side="b"
           />
           <Board game={g} {...settings} open={false} />
@@ -259,24 +267,26 @@ export default function Online({
         <aside className="panel">
           <div className="kicker">
             <Globe2 />
-            Worldwide matchmaking
+            {t("Worldwide matchmaking")}
           </div>
           <h2>
             {waiting
               ? invite
-                ? "Invite a friend"
-                : "Finding a player…"
+                ? t("Invite a friend")
+                : t("Finding a player…")
               : incoming
-                ? "Chess invitation"
-                : "Play online"}
+                ? t("Chess invitation")
+                : pageIndex === 3
+                  ? name(3)
+                  : t("Play online")}
           </h2>
           {waiting ? (
             <>
               {invite ? (
                 <>
                   <p>
-                    Share this single-use link. Keep this tab open until your
-                    friend joins for a {groups[mode]} casual game.
+                    {t("Share the link and keep this tab open.")} ·{" "}
+                    {groups[mode]}
                   </p>
                   <input
                     className="urlBox"
@@ -298,7 +308,7 @@ export default function Online({
                     }}
                   >
                     <CopyIcon />
-                    {copied ? "Copied" : "Copy invite link"}
+                    {copied ? "Copied" : t("Copy invite link")}
                   </button>
                   <div className="notice">Waiting for your friend…</div>
                 </>
@@ -308,13 +318,13 @@ export default function Online({
                     <Radio />
                   </div>
                   <p>
-                    {groups[mode]} · {rated ? "Rated" : "Casual"}. Waiting for
-                    another person in this queue. Stay on this page.
+                    {groups[mode]} · {rated ? t("Rated") : t("Casual")}. Waiting
+                    for another person in this queue. Stay on this page.
                   </p>
                 </>
               )}
               <button onClick={() => send("cancel")} disabled={pending}>
-                Cancel search
+                {t("Cancel search")}
               </button>
             </>
           ) : incoming ? (
@@ -322,16 +332,13 @@ export default function Online({
               <div className="notice">
                 {groups[incoming.split(":")[0]] || "Private"} · Casual game
               </div>
-              <p>
-                Join your friend on this device. The clock starts when you
-                accept.
-              </p>
+              <p>{t("The clock starts when you join.")}</p>
               <button
                 className="primary"
                 disabled={pending || !profile}
                 onClick={() => send("claim", { invite: incoming })}
               >
-                Join game
+                {t("Join game")}
               </button>
               <button
                 disabled={pending}
@@ -341,7 +348,7 @@ export default function Online({
                   history.replaceState(null, "", "#online");
                 }}
               >
-                Back to matchmaking
+                {t("Back to matchmaking")}
               </button>
             </>
           ) : (
@@ -352,41 +359,42 @@ export default function Online({
                   className={!rated ? "active" : ""}
                   onClick={() => R(false)}
                 >
-                  Casual
+                  {t("Casual")}
                 </button>
                 <button
                   className={rated ? "active" : ""}
                   onClick={() => R(true)}
                 >
-                  Rated
+                  {t("Rated")}
                 </button>
               </div>
               <p>
                 {rated
                   ? "Play a signed-in opponent near your rating. Elo changes after a result."
-                  : "Guests welcome. Play another person using the same clock. No rating changes."}
+                  : detail(pageIndex === 3 ? 3 : 1)}
               </p>
               {rated && !profile?.member ? (
                 <a className="exit primary" href={login} target="_top">
-                  Sign in for rated chess
+                  {t("Sign in")} · {t("Rated")}
                 </a>
               ) : (
                 <button
-                  className="primary"
+                  className={pageIndex === 3 ? "" : "primary"}
                   disabled={pending || !profile}
                   onClick={() => send("join")}
                 >
                   <UsersRound />
-                  Find opponent
+                  {t("Find opponent")}
                 </button>
               )}
               {!rated ? (
                 <button
                   disabled={pending || !profile}
+                  className={pageIndex === 3 ? "primary" : ""}
                   onClick={() => send("invite")}
                 >
                   <Link2 />
-                  Invite a friend
+                  {t("Invite a friend")}
                 </button>
               ) : (
                 <div className="fair">
@@ -399,7 +407,7 @@ export default function Online({
               )}
               <button onClick={rank}>
                 <Trophy />
-                World rankings
+                {t("World rankings")}
               </button>
             </>
           )}
@@ -419,7 +427,7 @@ export default function Online({
       <Seat
         side={c}
         kind="player"
-        label={c === m.color ? "You" : c === "w" ? m.white : m.black}
+        label={c === m.color ? t("You") : c === "w" ? m.white : m.black}
         hot={hot}
         history={moves.slice(0, review ?? moves.length)}
         clock={clock(
@@ -450,18 +458,18 @@ export default function Online({
       </div>
       <aside className="panel">
         <span className="kicker">
-          {m.mode} · {m.rated ? "Rated" : "Casual"}
+          {m.mode} · {m.rated ? t("Rated") : t("Casual")}
         </span>
         <h2>
           {m.result
             ? m.result === "draw"
-              ? "Draw"
+              ? t("Draw")
               : m.result === m.color
-                ? "You won"
-                : "You lost"
+                ? t("You won")
+                : t("You lost")
             : g.turn() === m.color
-              ? "Your move"
-              : "Opponent’s move"}
+              ? t("Your move")
+              : t("Opponent’s move")}
         </h2>
         {m.result ? (
           <>
@@ -488,7 +496,7 @@ export default function Online({
                 refresh();
               }}
             >
-              Play another
+              {t("Play another")}
             </button>
             {m.rated === 1 && (
               <button
@@ -523,24 +531,37 @@ export default function Online({
                   ),
               )}
             </div>
-            <p>{g.inCheck() ? "Check! " : ""}Clocks run while you are away.</p>
+            <p>
+              {g.inCheck() ? "Check! " : ""}
+              {t("Clocks run while you are away.")}
+            </p>
             <button
               disabled={pending || m.draw === m.color}
               onClick={() => send(m.draw ? "accept" : "offer")}
             >
               <Handshake />
               {!m.draw
-                ? "Offer draw"
+                ? t("Offer draw")
                 : m.draw === m.color
-                  ? "Draw offered"
-                  : "Accept draw"}
+                  ? t("Draw offered")
+                  : t("Accept draw")}
             </button>
             <button disabled={pending} onClick={() => C(true)}>
               <Flag />
-              Resign
+              {t("Resign")}
             </button>
           </>
         )}
+        <Chat
+          key={m.id}
+          game={m}
+          notify={(chat) => {
+            if (current.current?.id === m.id) {
+              current.current = { ...current.current, chat };
+              Set(current.current);
+            }
+          }}
+        />
         {error && <p>{error}</p>}
       </aside>
       {confirm && (
@@ -552,7 +573,7 @@ export default function Online({
               send("resign");
             }}
           >
-            Resign
+            {t("Resign")}
           </button>
         </Frame>
       )}

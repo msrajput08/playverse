@@ -1,7 +1,43 @@
+import { track } from "./locale";
+import Race from "./Race";
+import { languages, guide, pathFor } from "./catalog";
+import {
+  lang,
+  pageIndex,
+  local,
+  remote,
+  liveSite,
+  name,
+  detail,
+  t,
+} from "./locale";
+const idx = Math.max(0, pageIndex);
+const defaultMode = [
+  "play",
+  "online",
+  "play",
+  "online",
+  "play",
+  "ladder",
+  "ladder",
+  "deep",
+  "daily",
+  "play",
+  "play",
+  "challenge",
+][idx];
+const gameKey = [2, 4, 9, 10].includes(idx) ? "game-" + idx : "game";
+function preset() {
+  return start(idx !== 9, idx === 10 ? 0 : 2);
+}
+const languageLinks = guide(lang, idx);
+document.documentElement.lang = lang;
+document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { Chess } from "chess.js";
 import {
+  Timer,
   Bot,
   UsersRound,
   Globe2,
@@ -41,12 +77,11 @@ import { search } from "./fish";
 import "@fontsource-variable/outfit";
 import "@fontsource-variable/manrope";
 import "./style.css";
-const guestBuild =
-  import.meta.env.MODE === "guest" ||
-  location.hostname === "playverse.minty-12-shar.workers.dev";
-const liveSite = "https://playverse-arcade.corkynashi128.chatgpt.site/";
+const guestBuild = import.meta.env.MODE === "guest" && !remote;
 const signIn =
-  (guestBuild ? liveSite : "/") + "signin-with-chatgpt?return_to=%2F";
+  (remote || guestBuild ? liveSite : "") +
+  "/signin-with-chatgpt?return_to=" +
+  encodeURIComponent(local(0));
 const levels = [
   "First steps",
   "Beginner",
@@ -54,7 +89,7 @@ const levels = [
   "Advanced",
   "Expert",
   "Master",
-];
+].map(t);
 const empty = { wins: 0, solved: 0, level: 1, deep: 0 };
 function start(bot = true, skill = 2, color = "w", fen) {
   const side = color === "random" ? (Math.random() < 0.5 ? "b" : "w") : color;
@@ -119,7 +154,7 @@ function Local({
     );
   function set(st) {
     update(st);
-    save("game", st);
+    save(gameKey, st);
   }
   function commit() {
     V(null);
@@ -161,6 +196,7 @@ function Local({
     C(source.side);
   }
   function launch() {
+    track("game_started");
     const fresh = start(computer, strength, computer ? color : "w");
     window.scrollTo({ top: 0, behavior: "smooth" });
     set({ ...fresh, started: true });
@@ -213,20 +249,21 @@ function Local({
             : (!started ? computer : bot)
               ? profile?.member
                 ? profile.alias
-                : "You"
+                : t("You")
               : textSide(c)
         }
         rating={
           cpu
-            ? "Level " +
+            ? t("Level") +
+              " " +
               ((!started ? strength : skill) + 1) +
               " · " +
               levels[!started ? strength : skill]
             : (!started ? computer : bot)
               ? profile?.member
                 ? "Signed in"
-                : "Guest"
-              : "Local player"
+                : t("Guest")
+              : t("Local player")
         }
         history={hist.slice(0, review ?? hist.length)}
         hot={!over && review === null && turn === c}
@@ -239,26 +276,26 @@ function Local({
   const config = (
     <>
       <div className="split">
-        <h2>New game</h2>
-        <button className="icon" title="Appearance" onClick={paint}>
+        <h2>{t("New game")}</h2>
+        <button className="icon" title={t("Appearance")} onClick={paint}>
           <SlidersHorizontal />
         </button>
       </div>
       <div className="tabs">
         <button onClick={() => B(true)} className={computer ? "active" : ""}>
           <Bot />
-          Computer
+          {t("Computer")}
         </button>
         <button onClick={() => B(false)} className={!computer ? "active" : ""}>
           <UsersRound />
-          Pass & play
+          {t("Pass & play")}
         </button>
       </div>
       {computer ? (
         <>
           <section>
             <div className="split">
-              <h4>Difficulty</h4>
+              <h4>{t("Difficulty")}</h4>
               <b className="lime">{levels[strength]}</b>
             </div>
             <div className="steps">
@@ -267,7 +304,7 @@ function Local({
                   key={i}
                   onClick={() => L(i)}
                   title={name}
-                  aria-label={"Level " + (i + 1) + " " + name}
+                  aria-label={t("Level") + " " + (i + 1) + " " + name}
                   aria-pressed={i === strength}
                 >
                   {i + 1}
@@ -276,7 +313,7 @@ function Local({
             </div>
           </section>
           <section>
-            <h4>Play as</h4>
+            <h4>{t("Play as")}</h4>
             <div className="sides">
               {["w", "random", "b"].map((c) => (
                 <button
@@ -288,21 +325,18 @@ function Local({
                   aria-pressed={c === color}
                 >
                   {c === "random" ? <Shuffle /> : <Piece type="k" color={c} />}
-                  {c === "random" ? "Random" : textSide(c)}
+                  {c === "random" ? t("Random") : textSide(c)}
                 </button>
               ))}
             </div>
           </section>
         </>
       ) : (
-        <p>
-          Share this board with a friend. White moves first. Use Flip to rotate
-          the board between turns.
-        </p>
+        <p>{detail(9)}</p>
       )}
       <button className="primary" onClick={launch}>
         <Play fill="currentColor" />
-        Start game
+        {t("Start game")}
       </button>
     </>
   );
@@ -371,29 +405,35 @@ function Local({
               {!ask && (
                 <button className="onlineAction" onClick={() => go("online")}>
                   <Globe2 />
-                  Play online
+                  {t("Play online")}
                   <ArrowRight />
                 </button>
               )}
-              {ask && <button onClick={() => A(false)}>Back to game</button>}
+              {ask && (
+                <button onClick={() => A(false)}>{t("Back to game")}</button>
+              )}
             </>
           ) : (
             <>
               <div className="kicker">
                 <Swords />
-                {state.fen ? "What if?" : bot ? "vs Computer" : "Pass & play"}
+                {state.fen
+                  ? "What if?"
+                  : bot
+                    ? t("Computer")
+                    : t("Pass & play")}
               </div>
               <h2>
                 {review !== null
-                  ? "Game review"
+                  ? t("Game review")
                   : over ||
                     (thinking
-                      ? "Thinking…"
+                      ? t("Thinking…")
                       : !bot
-                        ? textSide(turn) + " to move"
+                        ? textSide(turn) + " " + t("to move")
                         : g.inCheck()
                           ? "You’re in check"
-                          : "Your move")}
+                          : t("Your move"))}
               </h2>
               {state.returnTo && (
                 <button className="returnGame" onClick={resume}>
@@ -419,7 +459,7 @@ function Local({
                 }}
               >
                 <RotateCcw />
-                New game
+                {t("New game")}
               </button>
             </>
           )}
@@ -445,14 +485,19 @@ function Local({
         <button className="daily" onClick={() => go("daily")}>
           <span className="kicker">
             <CalendarDays />
-            Daily challenge
+            {t("Daily challenge")}
           </span>
-          <strong>Daily Five</strong>
+          <strong>{t("Daily Five")}</strong>
           <span>
-            {daily?.day === day() ? daily.list.length : 0} / 5 solved{" "}
+            {daily?.day === day() ? daily.list.length : 0} / 5 {t("solved")}{" "}
             <ArrowRight />
           </span>
         </button>
+        <a className="duel" href={local(11)}>
+          <Timer />
+          {name(11)}
+          <ArrowRight />
+        </a>
       </div>
     </>
   );
@@ -492,19 +537,21 @@ function Account({ profile, stats, login, replay, locked, localReplay }) {
       ) : profile?.member ? (
         <a
           className="exit"
-          href="/signout-with-chatgpt?return_to=%2F"
+          href={
+            "/signout-with-chatgpt?return_to=" + encodeURIComponent(local(0))
+          }
           target="_top"
         >
-          Sign out
+          {t("Sign out")}
         </a>
       ) : (
         <a className="primary exit" target="_top" href={login}>
-          Sign in with ChatGPT
+          {t("Sign in")}
         </a>
       )}
-      <h4>Finished on this device</h4>
+      <h4>{t("Finished on this device")}</h4>
       <Recents locked={locked} open={localReplay} />
-      <h4>Online history</h4>
+      <h4>{t("Online history")}</h4>
       {games?.length ? (
         games.map((m) => (
           <button
@@ -519,7 +566,7 @@ function Account({ profile, stats, login, replay, locked, localReplay }) {
             </b>{" "}
             {m.reason} ·{" "}
             {m.result === "draw"
-              ? "Draw"
+              ? t("Draw")
               : m.result === (m.light ? "w" : "b")
                 ? "Win"
                 : "Loss"}
@@ -567,17 +614,19 @@ function Recents({ locked, open }) {
     </div>
   );
 }
-const page = () =>
-  ["daily", "ladder", "deep"].includes(location.hash.slice(1))
-    ? "puzzles"
-    : location.hash === "#online" || location.hash.startsWith("#invite=")
-      ? "online"
-      : "play";
+function page() {
+  const target = location.hash.slice(1) || defaultMode;
+  if (["daily", "ladder", "deep"].includes(target)) return "puzzles";
+  if (target === "online" || target.startsWith("invite=")) return "online";
+  if (target === "challenge" || target.startsWith("v1-")) return "challenge";
+  return "play";
+}
 function App() {
   const [tab, T] = useState(page),
-    [settings, setSettings] = useState(() =>
-      read("appearance", { skin: 2, style: 0, layout: 0 }),
-    ),
+    [settings, setSettings] = useState(() => ({
+      ...read("appearance", { skin: 2, style: 0, layout: 0 }),
+      ...(idx === 2 ? { three: true } : {}),
+    })),
     [modal, M] = useState(""),
     [profile, P] = useState(null),
     [stats, S] = useState(() => ({
@@ -608,12 +657,14 @@ function App() {
   }
   const paint = () => M("paint"),
     rank = () =>
-      guestBuild ? window.location.assign(liveSite + "#rankings") : M("rank"),
+      guestBuild
+        ? window.location.assign(liveSite + local(0) + "#rankings")
+        : M("rank"),
     login = signIn;
   function go(target, id = null) {
     if (locked) return;
-    if (guestBuild && target === "online")
-      return window.location.assign(liveSite + "#online");
+    if ((guestBuild || (remote && warn && !profile)) && target === "online")
+      return window.location.assign(liveSite + local(0) + "#online");
     M("");
     Q(id);
     history.replaceState(null, "", "#" + target);
@@ -703,7 +754,9 @@ function App() {
   useEffect(() => {
     if (!guestBuild) refresh(true);
     else if (tab === "online")
-      window.location.replace(liveSite + location.hash);
+      window.location.replace(
+        liveSite + local(0) + (location.hash || "#online"),
+      );
   }, []);
   function progress(value, puzzle) {
     if (puzzle) {
@@ -718,9 +771,9 @@ function App() {
       api("save", { ...value, puzzle }).catch(() => W("Sync failed · Retry"));
   }
   function localReplay(next) {
-    const current = read("game", start());
+    const current = read(gameKey, preset());
     const back = current.returnTo || current;
-    save("game", { ...next, returnTo: back.started ? back : null });
+    save(gameKey, { ...next, returnTo: back.started ? back : null });
     R(rev + 1);
     go("play");
   }
@@ -739,12 +792,12 @@ function App() {
     >
       <header>
         <div className="head">
-          <div className="brand">
+          <a className="brand" href={locked ? undefined : local(0)}>
             <span>
               <Piece type="n" color="b" style={1} />
             </span>
             Playverse<b>Chess</b>
-          </div>
+          </a>
           <nav>
             {[
               ["play", "Play", Swords],
@@ -758,15 +811,31 @@ function App() {
                 disabled={locked && tab !== id}
               >
                 <Icon />
-                {v}
+                {t(v)}
               </button>
             ))}
             <button onClick={rank}>
               <Trophy />
-              Rankings
+              {t("Rankings")}
             </button>
           </nav>
           <div className="tools">
+            <select
+              title="Language"
+              className="language"
+              value={lang}
+              aria-label="Language"
+              disabled={locked}
+              onChange={(e) =>
+                location.assign(pathFor(e.target.value, idx) + location.hash)
+              }
+            >
+              {Object.entries(languages).map(([code, label]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </select>
             <button
               className="dimension"
               title="Switch board view"
@@ -789,12 +858,16 @@ function App() {
             >
               {audio ? <Volume2 /> : <VolumeX />}
             </button>
-            <button className="icon" aria-label="Appearance" onClick={paint}>
+            <button
+              className="icon"
+              aria-label={t("Appearance")}
+              onClick={paint}
+            >
               <Palette />
             </button>
             <button className="avatar" onClick={() => M("account")}>
               <UserRound />
-              {profile?.member ? "Account" : "Guest"}
+              {profile?.member ? t("Account") : t("Guest")}
               <ChevronDown />
             </button>
           </div>
@@ -802,7 +875,7 @@ function App() {
       </header>
       {fallback && (
         <button className="warn" onClick={() => Fallback(false)}>
-          3D requires WebGL 2. Playing in 2D · Dismiss
+          {t("3D requires WebGL 2. Playing in 2D · Dismiss")}
         </button>
       )}
       {warn && (
@@ -811,7 +884,19 @@ function App() {
         </button>
       )}
       <main>
-        {tab === "online" ? (
+        {tab === "challenge" ? (
+          <Race {...common} key={rev} />
+        ) : tab === "online" && !profile && remote && warn ? (
+          <aside className="panel">
+            <p>{warn}</p>
+            <a
+              className="primary exit"
+              href={liveSite + local(0) + (location.hash || "#online")}
+            >
+              {t("Play online")}
+            </a>
+          </aside>
+        ) : tab === "online" ? (
           <Online
             key={select || "queue" + rev}
             {...common}
@@ -831,9 +916,10 @@ function App() {
             <Puzzle {...common} seen={seen} />
           )
         ) : (
-          <Local key={rev} initial={read("game", start())} {...common} />
+          <Local key={rev} initial={read(gameKey, preset())} {...common} />
         )}
       </main>
+      {!locked && <div dangerouslySetInnerHTML={{ __html: languageLinks }} />}
       <footer>
         Playverse Chess <span>·</span>{" "}
         <a
@@ -858,7 +944,7 @@ function App() {
         modal && (
           <Frame
             title={
-              modal === "rank" ? "World rankings" : profile?.alias || "Guest"
+              modal === "rank" ? t("World rankings") : profile?.alias || "Guest"
             }
             close={() => M("")}
           >
@@ -866,8 +952,8 @@ function App() {
               <>
                 <p>Local progress on this device</p>
                 <p>
-                  Level {stats.level} · {stats.solved} solved · {stats.wins}{" "}
-                  computer wins
+                  {t("Level")} {stats.level} · {stats.solved} solved ·{" "}
+                  {stats.wins} computer wins
                 </p>
                 <Recents open={localReplay} />
                 <p>
@@ -875,7 +961,7 @@ function App() {
                   synced practice. Your guest history stays here.
                 </p>
                 <a className="primary exit" href={signIn} target="_top">
-                  Sign in with ChatGPT
+                  {t("Sign in")}
                 </a>
               </>
             ) : modal === "rank" ? (

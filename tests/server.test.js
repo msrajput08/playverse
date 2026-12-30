@@ -190,3 +190,63 @@ test("only participants can request a fair-play review after a rated result", as
   await send(w, "report", { game });
   assert.equal((await send(w, "profile")).ratings.blitz, 1216);
 });
+test("participant-only chat, poll updates, abuse controls and clock isolation", async () => {
+  const { pair, tick, send } = setup();
+  const { w, b, game } = await pair();
+  const chat = (id, text, status) => send(id, "chat", { game, text }, status);
+  await chat("c", "hello", 404);
+  await chat(w, "https://spam.test", 400);
+  await chat(w, "a".repeat(161), 400);
+  const message = (await chat(w, "नमस्ते 👋")).chat[0];
+  await chat(w, "spam", 429);
+  tick(2200);
+  await chat(b, "Good luck");
+  const state = await send(w, "poll", { game, version: 0 });
+  assert.equal(state.chat.length, 2);
+  assert.equal(state.elapsed, 2200);
+  assert.equal(state.same, true);
+  await send(w, "chat-report", { game, message: message.id }, 404);
+  for (let i = 0; i < 2; i++)
+    await send(b, "chat-report", { game, message: message.id });
+  const moved = await send(w, "move", {
+    game,
+    version: 0,
+    from: "e2",
+    to: "e4",
+  });
+  assert.equal(moved.version, 1);
+  assert.equal(moved.chat[0].text, message.text);
+  await send(b, "resign", { game, version: 1 });
+  await chat(b, "late", 409);
+});
+test("public guest bridge never forwards an account", async () => {
+  const { publicGuest } = await import("../worker/guest.js");
+  const db = database();
+  const post = (origin, op, seat = "") =>
+    publicGuest(
+      new Request("https://game.test/api/guest", {
+        method: "POST",
+        headers: {
+          origin,
+          "x-playverse-seat": seat,
+          "oai-authenticated-user-id": "private",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ op }),
+      }),
+      db,
+      handle,
+    );
+  const base = "https://playverse.minty-12-shar.workers.dev";
+  assert.equal((await post("https://other.test", "profile")).status, 403);
+  const response = await post(base, "profile");
+  const p = await response.json();
+  assert.equal(p.member, false);
+  const seat = response.headers.get("x-playverse-seat");
+  assert.ok(seat);
+  assert.equal(
+    (await (await post(base, "profile", seat)).json()).alias,
+    p.alias,
+  );
+  assert.equal((await post(base, "save", seat)).status, 403);
+});

@@ -32,7 +32,7 @@ async function guest(width, height) {
       });
     }
     return route.fulfill({
-      path: "dist/client" + (path === "/" ? "/index.html" : path),
+      path: "dist/client" + (path.endsWith("/") ? path+"index.html" : path),
     });
   });
   await page.goto("https://play.test/");
