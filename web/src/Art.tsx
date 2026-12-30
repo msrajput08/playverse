@@ -117,6 +117,10 @@ export function Rocket() {
 }
 const icons: Record<string, string> = {
   rail: "🚆",
+  solar: "☀️",
+  stack: "🏗️",
+  collision: "🔮",
+  bricks: "🧱",
   signal: "🚦",
   spy: "🕵️",
   thirty: "🛸",

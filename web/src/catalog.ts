@@ -398,6 +398,38 @@ const entries: [string, string, string, string, number, string][] = [
     6,
     "Set voltage and resistance to reach the target current in a virtual circuit.",
   ],
+  [
+    "solar",
+    "Solar System",
+    "Science",
+    "solar",
+    1,
+    "Explore all eight planets. Orbital periods are approximate. Sizes and distances are illustrative.",
+  ],
+  [
+    "stack",
+    "Block Tower",
+    "Arcade",
+    "blocks",
+    5,
+    "Tap when the guide is centered to drop a block. Balance ten blocks on the platform.",
+  ],
+  [
+    "collision",
+    "Collision Lab",
+    "Science",
+    "blocks",
+    7,
+    "Tap to drop elastic balls. Observe collisions and energy loss after each bounce.",
+  ],
+  [
+    "bricks",
+    "Brick Breaker",
+    "Arcade",
+    "bricks",
+    6,
+    "Tap or press Space to launch. Use the arrow keys or drag to steer the paddle.",
+  ],
 ];
 export const games = entries.map(([id, title, group, engine, color, help]) => ({
   id,

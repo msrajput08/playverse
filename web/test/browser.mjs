@@ -23,7 +23,8 @@ try {
   for (const g of games) {
     await p.locator('article a[href="#' + g.id + '"]').click();
     if (g.engine === "duel") await button(p, "Same device");
-    await p.locator(".stage :is(button,canvas,svg,input)").first().waitFor();
+    await p.locator(".stage :is(button,canvas,input)").first().waitFor();
+    await p.getByText("Loading…", {exact:true}).waitFor({state:"hidden"});
     await p.waitForTimeout(90);
     assert.equal(await p.locator(".stage h1").first().textContent(), g.title);
     const over = await p.evaluate(() =>

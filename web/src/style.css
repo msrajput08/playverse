@@ -1282,3 +1282,21 @@ progress {
     font-size: 1.8em;
   }
 }
+.bricks canvas {
+  max-width: 400px;
+  touch-action: none;
+}
+.lab > div:first-child:has(canvas) {
+  width: 100%;
+}
+.lab,
+.deck,
+.quiz,
+.invite {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lab > *, .lab canvas, .invite input {
+  min-width: 0;
+  max-width: 100%;
+}
+.lab canvas {height: auto;}

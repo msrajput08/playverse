@@ -43,7 +43,10 @@ import "@fontsource/noto-color-emoji";
 import "./style.css";
 import { games, groups, type Game } from "./catalog";
 import { Art, Rocket } from "./Art";
-const Studio = lazy(() => import("./Studio")),
+const Solar = lazy(() => import("./Solar")),
+  Blocks = lazy(() => import("./Blocks")),
+  Break = lazy(() => import("./Break")),
+  Studio = lazy(() => import("./Studio")),
   Duel = lazy(() => import("./Duel")),
   Arcade = lazy(() => import("./Arcade")),
   Quiz = lazy(() => import("./Quiz")),
@@ -709,6 +712,9 @@ function Player({
     lab: Lab,
     store: Lab,
     studio: Studio,
+    solar: Solar,
+    blocks: Blocks,
+    bricks: Break,
   };
   const Engine = engines[g.engine];
   function reset() {
