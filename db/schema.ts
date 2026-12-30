@@ -1,0 +1,46 @@
+import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
+export const players = sqliteTable(
+  "players",
+  {
+    id: text().primaryKey(),
+    alias: text().notNull().unique(),
+    member: integer().notNull(),
+    progress: text().notNull().default("{}"),
+    rapid: integer().notNull().default(1200),
+    blitz: integer().notNull().default(1200),
+    bullet: integer().notNull().default(1200),
+    rapidGames: integer().notNull().default(0),
+    blitzGames: integer().notNull().default(0),
+    bulletGames: integer().notNull().default(0),
+    queue: text(),
+    ping: integer().notNull().default(0),
+    active: text(),
+  },
+  (t) => [index("queue_active").on(t.queue, t.ping)],
+);
+export const matches = sqliteTable(
+  "matches",
+  {
+    id: text().primaryKey(),
+    white: text().notNull(),
+    black: text().notNull(),
+    mode: text().notNull(),
+    rated: integer().notNull(),
+    fen: text().notNull(),
+    moves: text().notNull(),
+    positions: text().notNull(),
+    updated: integer().notNull(),
+    wc: integer().notNull(),
+    bc: integer().notNull(),
+    version: integer().notNull(),
+    result: text(),
+    reason: text(),
+    nonce: text(),
+    delta: integer(),
+    draw: text(),
+  },
+  (t) => [
+    index("white_history").on(t.white, t.updated),
+    index("black_history").on(t.black, t.updated),
+  ],
+);

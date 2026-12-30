@@ -1,0 +1,349 @@
+import { Chess } from "chess.js";
+const pools = { bullet: 60, blitz: 300, rapid: 600 };
+const modeFor = (value) => (Object.hasOwn(pools, value) ? value : "rapid");
+const key = (fen) => fen.split(" ").slice(0, 4).join(" ");
+const cookieName = "pvseat";
+const invert = (c) => (c === "w" ? "b" : "w");
+const json = (body, status = 200, extra = {}) =>
+  Response.json(body, {
+    status,
+    headers: { "Cache-Control": "no-store", ...extra },
+  });
+
+export async function handle(request, db, now = Date.now()) {
+  const url = new URL(request.url);
+  if (
+    request.method !== "POST" ||
+    !request.headers.get("content-type")?.startsWith("application/json") ||
+    request.headers.get("origin") !== url.origin
+  )
+    return json({ error: "Invalid request" }, 403);
+  const raw = await request.text();
+  if (raw.length > 5000) return json({ error: "Request too large" }, 413);
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return json({ error: "Invalid request" }, 400);
+  }
+  if (!data || typeof data !== "object")
+    return json({ error: "Invalid request" }, 400);
+  const member = request.headers.get("oai-authenticated-user-id");
+  const guest = request.headers
+    .get("cookie")
+    ?.match(/(?:^|;\s*)pvseat=([a-f0-9-]{36})(?:;|$)/)?.[1];
+  const uid = member ? "m:" + member : "g:" + (guest || crypto.randomUUID());
+  const stmt = (q, ...args) => db.prepare(q).bind(...args);
+  const player = () => stmt("SELECT * FROM players WHERE id=?", uid).first();
+  const fail = (message, code = 400) => json({ error: message }, code);
+  let me = await player();
+  if (!me) {
+    if (data.op !== "profile")
+      return fail("Refresh to start a new session.", 401);
+    const alias =
+      (member ? "Knight" : "Guest") + "-" + crypto.randomUUID().slice(0, 8);
+    await stmt(
+      "INSERT INTO players(id,alias,member) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING",
+      uid,
+      alias,
+      +!!member,
+    ).run();
+    me = await player();
+  }
+  const extra =
+    member || guest
+      ? {}
+      : {
+          "Set-Cookie":
+            cookieName +
+            "=" +
+            uid.slice(2) +
+            "; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax; Secure",
+        };
+  const reply = (value) => json(value, 200, extra);
+  const mode = modeFor(data.mode);
+  if (data.op === "ranking") {
+    const list = await stmt(
+      "SELECT alias," +
+        mode +
+        " rating," +
+        mode +
+        "Games games FROM players WHERE member=1 AND " +
+        mode +
+        "Games>0 ORDER BY " +
+        mode +
+        " DESC, games DESC LIMIT 50",
+    ).all();
+    let rank = null;
+    if (me[mode + "Games"])
+      rank =
+        1 +
+        (
+          await stmt(
+            "SELECT COUNT(*) n FROM players WHERE " +
+              mode +
+              "Games>0 AND " +
+              mode +
+              ">?",
+            me[mode],
+          ).first()
+        ).n;
+    return reply({ list: list.results, rank, rating: me[mode] });
+  }
+  if (data.op === "save") {
+    if (!member) return fail("Sign in to sync", 403);
+    const { level, solved, wins } = data;
+    if (
+      ![level, solved, wins].every(
+        (v) => Number.isSafeInteger(v) && v >= 0 && v < 1e9,
+      )
+    )
+      return fail("Invalid values");
+    await stmt(
+      "UPDATE players SET progress=json_object('level',max(?,coalesce(json_extract(progress,'$.level'),1)),'solved',max(?,coalesce(json_extract(progress,'$.solved'),0)),'wins',max(?,coalesce(json_extract(progress,'$.wins'),0))) WHERE id=?",
+      level,
+      solved,
+      wins,
+      uid,
+    ).run();
+    return reply({ ok: true });
+  }
+  const profile = () => ({
+    member: !!member,
+    alias: me.alias,
+    progress: JSON.parse(me.progress),
+    ratings: Object.fromEntries(Object.keys(pools).map((k) => [k, me[k]])),
+  });
+  if (data.op === "profile") return reply({ ...profile(), active: me.active });
+  if (data.op === "history") {
+    const matches = await stmt(
+      "SELECT id,mode,result,reason,delta,updated,white=? as light FROM matches WHERE (white=? OR black=?) AND result IS NOT NULL ORDER BY updated DESC LIMIT 25",
+      uid,
+      uid,
+      uid,
+    ).all();
+    return reply(matches.results);
+  }
+  if (data.op === "cancel") {
+    await stmt("UPDATE players SET queue=NULL WHERE id=?", uid).run();
+    me = await player();
+  }
+  if (!me.active && ["join", "poll"].includes(data.op) && !data.game) {
+    if (data.op === "join") {
+      if (data.rated && !member)
+        return fail("Sign in to play rated games.", 403);
+      await stmt(
+        "UPDATE players SET queue=?,ping=? WHERE id=? AND active IS NULL",
+        mode + (data.rated ? ":rated" : ":open"),
+        now,
+        uid,
+      ).run();
+      me = await player();
+    }
+    if (me.queue) {
+      const q = me.queue,
+        clock = modeFor(q.split(":")[0]),
+        ms = pools[clock] * 1000;
+      const gid = crypto.randomUUID(),
+        fen = new Chess().fen(),
+        white = parseInt(gid[0], 16) % 2 === 0;
+      // Both seats are claimed within the same transaction as the pairing.
+      await db.batch([
+        stmt("UPDATE players SET ping=? WHERE id=? AND queue=?", now, uid, q),
+        stmt(
+          `INSERT INTO matches(id,white,black,mode,rated,fen,moves,positions,updated,wc,bc,version)
+ SELECT ?,${white ? "a.id,b.id" : "b.id,a.id"},?,?,?,'[]',?,?,?,?,0
+ FROM players a JOIN players b ON a.queue=b.queue AND a.id!=b.id
+ WHERE a.id=? AND a.queue=? AND a.active IS NULL AND b.active IS NULL AND b.ping>?
+ ORDER BY abs(a.${clock}-b.${clock}),b.ping LIMIT 1`,
+          gid,
+          clock,
+          +q.endsWith(":rated"),
+          fen,
+          JSON.stringify([key(fen)]),
+          now,
+          ms,
+          ms,
+          uid,
+          q,
+          now - 10000,
+        ),
+        stmt(
+          "UPDATE players SET active=?,queue=NULL WHERE id IN (SELECT white FROM matches WHERE id=? UNION SELECT black FROM matches WHERE id=?)",
+          gid,
+          gid,
+          gid,
+        ),
+      ]);
+      me = await player();
+    }
+  }
+  const id = data.game || me.active;
+  if (!id) return reply({ waiting: !!me.queue });
+  if (typeof id !== "string") return fail("Unknown match");
+  const get = () =>
+    stmt(
+      "SELECT * FROM matches WHERE id=? AND (white=? OR black=?)",
+      id,
+      uid,
+      uid,
+    ).first();
+  let g = await get();
+  if (!g) return fail("Unknown match", 404);
+  const color = g.white === uid ? "w" : "b",
+    side = g.fen.split(" ")[1];
+  const white = await stmt("SELECT * FROM players WHERE id=?", g.white).first(),
+    black = await stmt("SELECT * FROM players WHERE id=?", g.black).first();
+  const m = modeFor(g.mode);
+  if (!g.result) {
+    const remaining = g[side + "c"] - Math.max(0, now - g.updated);
+    const change = ["move", "resign", "offer", "accept"].includes(data.op);
+    if (change && data.version !== g.version)
+      return fail("Position changed. Updating board…", 409);
+    if (change || remaining <= 0) {
+      const end = (winner, reason) => {
+        g.result = winner;
+        g.reason = reason;
+      };
+      const chess = new Chess(g.fen);
+      if (remaining <= 0) {
+        g[side + "c"] = 0;
+        const material = chess
+          .board()
+          .flat()
+          .filter((c) => c && c.color !== side && c.type !== "k");
+        end(material.length ? invert(side) : "draw", "Time expired");
+      } else if (data.op === "resign") end(invert(color), "Resignation");
+      else if (data.op === "offer") {
+        if (g.draw) return fail("Draw already offered");
+        g.draw = color;
+      } else if (data.op === "accept") {
+        if (g.draw !== invert(color)) return fail("No offer");
+        end("draw", "Agreement");
+      } else {
+        if (color !== side) return fail("Wait for your turn");
+        const { from, to, promotion } = data;
+        if (
+          ![from, to].every(
+            (v) => typeof v === "string" && /^[a-h][1-8]$/.test(v),
+          )
+        )
+          return fail("Invalid move");
+        let move;
+        try {
+          move = chess.move({
+            from,
+            to,
+            promotion: ["r", "b", "n", "q"].includes(promotion)
+              ? promotion
+              : "q",
+          });
+        } catch {
+          return fail("Illegal move");
+        }
+        const positions = JSON.parse(g.positions),
+          moves = JSON.parse(g.moves);
+        moves.push(move.lan);
+        g.fen = chess.fen();
+        positions.push(key(g.fen));
+        g.positions = JSON.stringify(positions);
+        g.moves = JSON.stringify(moves);
+        g[side + "c"] = remaining;
+        g.updated = now;
+        if (g.draw !== color) g.draw = null;
+        if (chess.isCheckmate()) end(color, "Checkmate");
+        else if (chess.isStalemate()) end("draw", "Stalemate");
+        else if (chess.isInsufficientMaterial())
+          end("draw", "Insufficient material");
+        else if (chess.isDrawByFiftyMoves()) end("draw", "50-move rule");
+        else if (positions.filter((x) => x === key(g.fen)).length >= 3)
+          end("draw", "Repetition");
+      }
+      const nonce = crypto.randomUUID();
+      let delta =
+        g.rated && g.result
+          ? Math.round(
+              32 *
+                ((g.result === "draw" ? 0.5 : g.result === "w" ? 1 : 0) -
+                  1 / (1 + 10 ** ((black[m] - white[m]) / 400))),
+            )
+          : 0;
+      const writes = [
+        stmt(
+          "UPDATE matches SET fen=?,moves=?,positions=?,updated=?,wc=?,bc=?,version=version+1,result=?,reason=?,nonce=?,delta=?,draw=? WHERE id=? AND version=? AND result IS NULL",
+          g.fen,
+          g.moves,
+          g.positions,
+          g.updated,
+          g.wc,
+          g.bc,
+          g.result,
+          g.reason,
+          nonce,
+          delta,
+          g.draw,
+          id,
+          g.version,
+        ),
+      ];
+      if (g.result) {
+        for (const who of [g.white, g.black])
+          writes.push(
+            stmt(
+              `UPDATE players SET active=NULL,${m}=${m}+?,${m}Games=${m}Games+? WHERE id=? AND active=? AND EXISTS(SELECT 1 FROM matches WHERE id=? AND nonce=?)`,
+              who === g.white ? delta : -delta,
+              g.rated,
+              who,
+              id,
+              id,
+              nonce,
+            ),
+          );
+      }
+      await db.batch(writes);
+      g = await get();
+    }
+  }
+  return reply({
+    id,
+    version: g.version,
+    mode: g.mode,
+    rated: g.rated,
+    color,
+    fen: g.fen,
+    moves: JSON.parse(g.moves),
+    result: g.result,
+    reason: g.reason,
+    draw: g.draw,
+    delta: g.delta * (color === "w" ? 1 : -1),
+    white: white.alias,
+    black: black.alias,
+    wr: white[m],
+    br: black[m],
+    wc: g.wc,
+    bc: g.bc,
+    elapsed: g.result ? 0 : Math.max(0, now - g.updated),
+  });
+}
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    if (u.pathname === "/api/play") {
+      try {
+        return await handle(request, env.DB);
+      } catch {
+        return json({ error: "Service unavailable. Please retry." }, 503);
+      }
+    }
+    if (u.pathname === "/" || u.pathname === "/index.html")
+      return new Response(HOME, {
+        headers: {
+          "content-type": "text/html;charset=utf-8",
+          "cache-control": "no-cache",
+        },
+      });
+    return env.ASSETS
+      ? env.ASSETS.fetch(request)
+      : new Response("Not found", { status: 404 });
+  },
+};

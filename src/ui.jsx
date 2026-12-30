@@ -1,0 +1,282 @@
+import { useState, useEffect, useRef } from "react";
+import { Piece } from "./Board";
+import {
+  Bot,
+  UserRound,
+  Undo2,
+  Download,
+  Lightbulb,
+  ArrowDownUp,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  GitFork,
+  Settings2,
+  Palette,
+  X,
+  Monitor,
+  SquareCheck,
+} from "lucide-react";
+export function Seat({
+  label,
+  side,
+  kind,
+  history = [],
+  hot,
+  clock,
+  check,
+  thinking,
+  style,
+  rating,
+}) {
+  const captured = history.filter((m) => m.color === side && m.captured);
+  const lead = history.reduce(
+    (a, m) =>
+      a +
+      (m.color === side ? 1 : -1) *
+        ({ q: 9, r: 5, p: 1, n: 3, b: 3 }[m.captured] || 0),
+    0,
+  );
+  return (
+    <div className={"seat " + (hot ? "hot" : "")}>
+      <div className={"portrait " + side}>
+        {kind === "bot" ? <Bot /> : <UserRound />}
+        <i />
+      </div>
+      <strong>
+        {label}
+        {rating && <small>{rating}</small>}
+      </strong>
+      <span className="taken">
+        {captured.map((m, i) => (
+          <Piece
+            key={i}
+            type={m.captured}
+            color={side === "b" ? "w" : "b"}
+            style={style}
+          />
+        ))}
+        {lead > 0 && <small>+{lead}</small>}
+      </span>
+      {clock !== undefined ? (
+        <em className="clock">{clock}</em>
+      ) : (
+        hot && <em>{check ? "Check" : thinking ? "Thinking…" : "To move"}</em>
+      )}
+    </div>
+  );
+}
+export function Frame({ children, title, close }) {
+  useEffect(() => {
+    const key = (e) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [close]);
+  return (
+    <div className="shade" onClick={close}>
+      <section
+        className="dialog"
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="split">
+          <h2>{title}</h2>
+          <button aria-label="Close" onClick={close}>
+            <X />
+          </button>
+        </div>
+        {children}
+      </section>
+    </div>
+  );
+}
+export function Appearance({ settings, set, close }) {
+  return (
+    <Frame title="Appearance" close={close}>
+      <h4>Board</h4>
+      <div className="tiles">
+        {["Grove", "Fjord", "Walnut", "Orchid", "Onyx", "Sand"].map((v, i) => (
+          <button
+            key={v}
+            className={settings.skin === i ? "chosen" : ""}
+            onClick={() => set({ ...settings, skin: i })}
+          >
+            <i className={"swatch skin" + i} />
+            {v}
+          </button>
+        ))}
+      </div>
+      <h4>Pieces</h4>
+      <div className="tiles">
+        {["Sculpted", "Flat", "Classic"].map((v, i) => (
+          <button
+            className={"style" + i + (settings.style === i ? " chosen" : "")}
+            key={v}
+            onClick={() => set({ ...settings, style: i })}
+          >
+            <span>
+              <Piece type="n" color="w" style={i} />
+              <Piece type="q" color="b" style={i} />
+            </span>
+            {v}
+          </button>
+        ))}
+      </div>
+      <h4>Layout</h4>
+      <div className="tabs">
+        {["Standard", "Left panel", "Focus"].map((v, i) => (
+          <button
+            key={v}
+            className={settings.layout === i ? "active" : ""}
+            onClick={() => set({ ...settings, layout: i })}
+          >
+            {v}
+          </button>
+        ))}
+      </div>
+      {["Show coordinates", "Highlight legal moves", "Animate moves"].map(
+        (v, i) => (
+          <label key={i} className="split">
+            {v}
+            <input
+              type="checkbox"
+              checked={!settings["hide" + i]}
+              onChange={() =>
+                set({ ...settings, ["hide" + i]: !settings["hide" + i] })
+              }
+            />
+          </label>
+        ),
+      )}
+      <button className="primary" onClick={close}>
+        Done
+      </button>
+    </Frame>
+  );
+}
+export function History({ game, review, setReview, fork }) {
+  const moves = game.history(),
+    n = moves.length,
+    where = review ?? n,
+    scroll = useRef();
+  useEffect(() => {
+    if (review === null) scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, [n, review]);
+  function go(at) {
+    setReview(at === n ? null : at);
+  }
+  const firstBlack = game.getHeaders().FEN?.split(" ")[1] === "b";
+  const lines = firstBlack ? ["", ...moves] : moves;
+  return (
+    <div className="history">
+      <div className="split">
+        <h4>Moves</h4>
+        <a
+          title="Download game"
+          href={
+            "data:application/x-chess-pgn;charset=utf-8," +
+            encodeURIComponent(game.pgn())
+          }
+          download="playverse.pgn"
+        >
+          <Download />
+          PGN
+        </a>
+      </div>
+      <div className="moves" ref={scroll}>
+        {n === 0 ? (
+          <p>Move a piece to begin.</p>
+        ) : (
+          lines.map(
+            (m, i) =>
+              i % 2 === 0 && (
+                <div key={i}>
+                  <small>{i / 2 + 1}.</small>
+                  {[i, i + 1].map(
+                    (j) =>
+                      lines[j] && (
+                        <button
+                          className={
+                            where === j + 1 - Number(firstBlack) ? "mark" : ""
+                          }
+                          onClick={() => go(j + 1 - Number(firstBlack))}
+                          key={j}
+                        >
+                          {lines[j]}
+                        </button>
+                      ),
+                  )}
+                </div>
+              ),
+          )
+        )}
+      </div>
+      <div className="transport">
+        {[ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight].map(
+          (Icon, i) => (
+            <button
+              key={i}
+              disabled={i < 2 ? where === 0 : where === n}
+              aria-label={
+                ["First position", "Back", "Forward", "Last position"][i]
+              }
+              onClick={() => go([0, where - 1, where + 1, n][i])}
+            >
+              <Icon />
+            </button>
+          ),
+        )}
+      </div>
+      {review !== null && (
+        <div className="row">
+          <button onClick={() => go(n)}>Live board</button>
+          <button className="tint" onClick={fork}>
+            <GitFork />
+            What if?
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+export function fromMove(s) {
+  return { from: s.slice(0, 2), to: s.slice(2, 4), promotion: s[4] || "q" };
+}
+export async function api(op, params = {}) {
+  const res = await fetch("/api/play", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ op, ...params }),
+  });
+  if (res.status >= 500)
+    throw Error("Online service unavailable. Try again shortly.");
+  const body = await res.json();
+  if (body.error) throw Error(body.error);
+  return body;
+}
+export const day = () => new Date().toISOString().slice(0, 10);
+export const textSide = (c) => (c === "w" ? "White" : "Black");
+export function Controls({ hint, undo, flip, paint }) {
+  return (
+    <div className="control">
+      {[
+        [ArrowDownUp, "Flip", flip],
+        [Undo2, "Undo", undo],
+        [Lightbulb, "Hint", hint],
+        [Palette, "Style", paint],
+      ].map(
+        ([Icon, v, action]) =>
+          action !== undefined && (
+            <button key={v} onClick={action || undefined} disabled={!action}>
+              <Icon />
+              {v}
+            </button>
+          ),
+      )}
+    </div>
+  );
+}

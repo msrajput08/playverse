@@ -1,70 +1,32 @@
-# Playverse
+# Playverse Chess
 
-A browser arcade with 54 games and interactive activities. Play immediately as a guest, or use an optional nickname and password to sync favorites, completed rounds, best scores and badges.
-
-![Playverse lobby](docs/lobby.webp)
-
-[Phone layout](docs/phone.webp) · [Chess on a phone](docs/chess.webp)
+Chess-only rebuild of Playverse. The old collection is preserved on the archive/playverse-v1 branch.
 
 ## Run locally
 
-Use JDK 21, Maven 3.9 and Node.js 24 with npm. On Windows run `start.cmd` from the checkout. Use `start.cmd rebuild` after pulling changes. The script caches the packaged app between runs.
+Use Node 24 and npm. Run `npm ci`, `npm test`, then `npm run dev`.
+The development server uses an in-memory SQLite database and ignores identity headers. Use separate browser profiles to test casual matchmaking. The member tests simulate trusted identities. Hosted ChatGPT sign-in is available on the published Site only.
 
-For a manual build on Windows, macOS or Linux run these commands in the repository root.
+## Play
 
-```sh
-cd web
-npm ci
-npm test
-npm run build
-cd ..
-mvn clean package
-java -jar target/playverse-0.1.0.jar --server.address=127.0.0.1
-```
+* Make a move as White or choose a side and a level. Stockfish runs in a local Web Worker. The two most accessible levels mix in random legal moves. Levels are difficulty presets, not official Elo estimates.
+* Review moves, download PGN, or go back to a position and choose **What if?** to replace the local game with a computer game from that position.
+* Try the same Daily Five as other players each UTC day, solve mate-in-two lines, or work up the endless ladder. There are 253 mate-in-one and 120 mate-in-two starting positions. Scripts under tests generate positions from legal games. The ladder uses shuffling, symmetries and additional material checked for a unique mate. Positions may repeat.
+* Casual games pair two guests or members. Rated games require two signed-in players. Bullet, Blitz and Rapid each have an independent leaderboard starting at 1200 Elo with K=32. Nearest available rating is preferred. An empty queue waits for another human.
+* A guest cookie identifies the seat for up to 30 days. Local board, appearance, daily and mate-in-two checkpoints stay on this device. Signed-in players sync maximum ladder level, puzzle count and bot wins. The server stores game history and displays generated aliases. Client-reported practice stats have no effect on competitive ratings.
 
-Open [localhost:8080](http://localhost:8080). The Spring Boot jar includes the built frontend. The first run creates a local H2 database under `data/`. Keep this directory private. Set `DB_URL` to a PostgreSQL JDBC URL and set `DB_USER` and `DB_PASSWORD` to use an existing dedicated PostgreSQL database instead. The app creates its players table on startup.
+## Build and hosting
 
-For frontend development run the server as above and use `npm run dev` inside `web/`. Vite proxies API and room requests. Rebuild the jar to serve frontend changes on port 8080.
+`npm run build` emits dist/client and an ES module at dist/server/index.js. Serve the static assets and POST /api/play on the same origin. Apply the Drizzle migrations under drizzle/ to a D1 binding named DB. Use the managed Sites identity gateway. On other platforms replace the identity adapter and strip the trusted oai-authenticated-user-id header from incoming requests. Never forward a client-provided identity. Static hosting alone cannot support online chess.
 
-## Play together
+The Worker validates moves, measures clocks and finalizes expired games when a participant next requests the game. Pairing and outcomes use conditional transactional writes. The launch version uses polling. It has no automated engine-cheat detection and has not been stress tested at high concurrency.
 
-1. Choose Chess, Color Rush, Tic-Tac-Toe, Four in a Row, Reversi, Last Crystal, Quick Draw, Number Clash or Typing Race.
-2. Choose Computer, Same device or Private room. Color Rush is an original color and number matching game.
-3. For a private match, open the invite URL in a second browser window. A QR code is available for a second device when the server is reachable on both devices. A localhost invite only works on the host computer.
-4. Keep both windows open. Leaving or restarting ends the room. Treat the link as private. No chat, public matchmaking or profile directory is provided.
+## Credits
 
-Find the Impostor, Silent Movie and Dots & Boxes are local group activities. The daily challenge rotates by UTC date. The quiz bank is finite. Generated Sudoku, maze, arithmetic and logic variations use seeds and may repeat. Brain games are for recreation. Lab simulations are simplified teaching models.
+Stockfish.js lite single-threaded 17.1 is distributed under GPLv3. The build copies its JS and WebAssembly unmodified from npm under shorter names. See [corresponding source and build instructions](https://github.com/nmrugg/stockfish.js/tree/602fd7e1a571a2be71f242942db90483731f2a1f) and the included /engine/COPYING.txt. Chess rules by chess.js. Typography by Outfit and Manrope. Icons by Lucide.
 
-## Test
+## Public board and static guest preview
 
-Run the following from `web/`. Browser checks require the packaged application on localhost:8080 and create and remove a temporary account. Use a test database.
+[Open Playverse Chess](https://playverse-arcade.corkynashi128.chatgpt.site/). The optional Vercel guest build uses the repository root and `npm run build:guest`. It serves computer games, puzzles and pass-and-play locally. The Online button opens the hosted site for matchmaking, account services and rankings. The two origins have separate local storage.
 
-```sh
-npm test
-npx playwright install chromium
-node test/browser.mjs
-```
-
-Set `CHROMIUM` to use an existing Chromium executable. The smoke test opens every catalog entry, checks narrow-screen controls, tests sign-up and synced favorites, deletes the test profile, and plays an invite-only match in two independent browser contexts. It does not exercise every game to completion. Unit tests cover game outcomes, generated maze paths and Sudoku solvability.
-
-## Project layout
-
-| Path | Purpose |
-| --- | --- |
-| web/src/catalog.ts | Catalog IDs, categories, rules and seeded randomness |
-| web/src/main.tsx | React lobby, search, daily play, account and player views |
-| web/src/rules.ts and Duel.tsx | Local and remote two-seat game rules, chess.js, bots and room lifecycle |
-| web/src/Puzzle.tsx and puzzles.ts | Logic, creative tools and puzzle generation |
-| web/src/Quiz.tsx, Studio.tsx and Lab.tsx | Riddles, party games, simulations and science |
-| web/src/Arcade.tsx, Break.tsx, Solar.tsx and Blocks.tsx | Canvas, Phaser, Three.js and Matter.js activities loaded on demand |
-| src/main/java/playverse | Spring Boot API, Spring Security, JDBC and WebSockets |
-
-## Release scope
-
-This is a development build. Guest stats use IndexedDB. Account profiles are separate and progress updates use last-write-wins. No mid-game resume, password recovery, friend list or public leaderboard yet. Hindi and Marathi cover lobby navigation and filters. Game content and most other controls are English. The first release includes a subset of the longer-term catalog.
-
-Private rooms run in memory on a single server. Browser clients enforce game rules and report scores. This is suitable for casual matches with trusted friends. For public competitive play move game state, hidden cards, scoring and timers to authoritative server logic. Add request throttling, resource limits, monitoring, backup and restore tests, secure HTTPS configuration, privacy review for young players and production accessibility testing before public operation. No ads or payment integration is enabled.
-
-## Vercel guest preview
-
-Import the repository at its root. The tracked vercel.json installs the web dependencies, runs the guest build and serves web/dist. This build keeps all activities, device-local progress, bots and same-device play. The Guest button opens personal progress. It skips the Java API and hides network rooms and account controls. Use the Spring Boot package above for those features.
+For the offline desktop and mobile browser suite run `npx playwright install chromium` and `npm run test:browser`. Alternatively set CHROME_PATH to an existing Chromium binary. No real matches or accounts are used.
