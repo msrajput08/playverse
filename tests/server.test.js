@@ -55,6 +55,8 @@ test("mate, rating isolation, private history and stale move handling", async ()
 test("time expiry and duplicate requests cannot credit a match twice", async () => {
   const { send, tick, pair } = setup(),
     { w, b, game } = await pair();
+  await send(w, "move", { game, version: 0, from: "e2", to: "e4" });
+  await send(b, "move", { game, version: 1, from: "d7", to: "d5" });
   tick(301000);
   for (const x of [w, b, w])
     assert.equal((await send(x, "poll", { game })).result, "b");
@@ -101,4 +103,64 @@ test("guest pairing and rated restriction", async () => {
   let m = await second("join");
   assert.ok(m.id);
   assert.equal((await first("poll")).id, m.id);
+});
+test("private challenges are one-use, casual, isolated and require a present host", async () => {
+  const { send, tick } = setup();
+  for (const name of ["a", "b", "c", "d"]) await send(name, "profile");
+  const invite = (await send("a", "invite", { mode: "bullet" })).invite;
+  assert.ok((await send("c", "join", { mode: "bullet" })).waiting);
+  await send("a", "claim", { invite }, 409);
+  const match = await send("b", "claim", { invite, rated: true });
+  assert.equal(match.wc, 60000);
+  assert.equal(match.rated, 0);
+  assert.equal((await send("a", "poll")).id, match.id);
+  await send("d", "claim", { invite }, 409);
+  await send("c", "poll", { game: match.id }, 404);
+  tick(900);
+  assert.equal(
+    (await send("b", "poll", { game: match.id, version: 0 })).elapsed,
+    900,
+  );
+  const dead = (await send("c", "invite")).invite;
+  tick(46000);
+  await send("d", "claim", { invite: dead }, 409);
+  const gone = (await send("c", "invite")).invite;
+  await send("c", "cancel");
+  await send("d", "claim", { invite: gone }, 409);
+});
+test("no points for empty starts and repeated rating transfers", async () => {
+  const { send, pair } = setup();
+  const x = await pair();
+  assert.equal(
+    (await send(x.w, "resign", { game: x.game, version: 0 })).rated,
+    0,
+  );
+  for (let i = 0; i < 4; i++) {
+    const { w, b, game } = await pair();
+    await send(w, "move", { game, version: 0, from: "e2", to: "e4" });
+    await send(b, "move", { game, version: 1, from: "d7", to: "d5" });
+    const r = await send(w, "resign", { game, version: 2 });
+    assert.equal(r.rated, Number(i < 3));
+  }
+  assert.equal(
+    (await send("a", "ranking", { mode: "blitz" })).list[0].games,
+    3,
+  );
+});
+test("account daily and advanced progress survive stale writes", async () => {
+  const { send } = setup();
+  await send("a", "profile");
+  const save = (list, deep) =>
+    send("a", "save", {
+      level: 4,
+      solved: 8,
+      wins: 1,
+      deep,
+      daily: { day: "1970-01-01", list, missed: false },
+    });
+  await save([true, false], 5);
+  await save([true], 3);
+  const p = await send("a", "profile");
+  assert.equal(p.progress.deep, 5);
+  assert.deepEqual(p.progress.daily.list, [true, false]);
 });

@@ -2,83 +2,88 @@ import { useEffect, useState, useMemo } from "react";
 import { Chess } from "chess.js";
 import { Board } from "./Board";
 import { Seat, Controls, day, textSide } from "./ui";
-import { puzzles, ladder } from "./trainer";
+import { force } from "./generate";
+import { puzzles, ladder, transform } from "./trainer";
 import deep from "./deep.json";
 import { save, read, sound } from "./tools";
-import {
-  Flame,
-  Share2,
-  Infinity as Loop,
-  Trophy,
-  Check,
-  X,
-  Lightbulb,
-  ArrowRight,
-} from "lucide-react";
-const today = day();
-export function force(game, m) {
-  const first = game.move(m);
-  if (!first.san.endsWith("+")) {
-    game.undo();
-    return null;
-  }
-  let reply = null;
-  for (const candidate of game.moves()) {
-    game.move(candidate);
-    const win = game.moves().some((m) => m.endsWith("#"));
-    game.undo();
-    if (!win) {
-      game.undo();
-      return null;
-    }
-    reply = candidate;
-  }
-  game.undo();
-  return reply;
+import { Share2, Check, Lightbulb, ArrowRight } from "lucide-react";
+// Generate the next position off the UI thread. On slower devices the
+// fallback remains available immediately. Never swap the board mid-solve.
+function usePosition(which, level, today, count) {
+  const two = which === "deep";
+  const cacheKey = "board-" + which + "-" + level;
+  const fen = useMemo(() => {
+    if (which === "daily")
+      return puzzles(Number(today.replaceAll("-", "")))[Math.min(4, count)];
+    const base = two
+      ? transform(
+          deep[(level - 1) % deep.length],
+          Boolean(Math.floor((level - 1) / deep.length) % 2),
+          Boolean(Math.floor((level - 1) / (deep.length * 2)) % 2),
+        )
+      : ladder(level);
+    return read(cacheKey, base);
+  }, [cacheKey, today, count]);
+  useEffect(() => {
+    if (which === "daily") return;
+    const nextKey = "board-" + which + "-" + (level + 1);
+    save(cacheKey, fen);
+    if (read(nextKey, null)) return;
+    let worker;
+    try {
+      worker = new Worker(new URL("./generator.worker.js", import.meta.url), {
+        type: "module",
+      });
+      worker.onmessage = ({ data }) => {
+        if (data && data !== fen) save(nextKey, data);
+        worker.terminate();
+      };
+      worker.postMessage({ level: level + 1, two });
+    } catch {}
+    try {
+      localStorage.removeItem("pv2-board-" + which + "-" + (level - 2));
+    } catch {}
+    return () => worker?.terminate();
+  }, [cacheKey, fen]);
+  return fen;
 }
-function getDaily() {
-  const old = read("daily", null);
-  return old?.day === today ? old : { day: today, list: [], missed: false };
-}
-export default function Puzzle({ settings, paint, stats, progress, go }) {
-  const [daily, D] = useState(getDaily),
-    [which, W] = useState(
-      location.hash === "#deep"
-        ? "deep"
-        : location.hash === "#ladder"
-          ? "ladder"
-          : "daily",
-    ),
-    [deepIndex, B] = useState(() => read("deep", 0)),
-    [attempt, T] = useState(0);
+export default function Puzzle({ settings, paint, stats, progress }) {
+  const [today, DateKey] = useState(day);
+  useEffect(() => {
+    const t = setInterval(() => DateKey(day()), 15000);
+    return () => clearInterval(t);
+  }, []);
+  const daily =
+    stats.daily?.day === today
+      ? stats.daily
+      : { day: today, list: [], missed: false };
+  const [which, W] = useState(
+    location.hash === "#deep"
+      ? "deep"
+      : location.hash === "#ladder"
+        ? "ladder"
+        : "daily",
+  );
+  const deepIndex = stats.deep || 0;
   const count = daily.list.length,
     score = daily.list.filter(Boolean).length,
     completed = which === "daily" && count === 5;
-  const fen =
-    which === "daily"
-      ? puzzles(Number(today.replaceAll("-", "")))[Math.min(4, count)]
-      : which === "ladder"
-        ? ladder(stats.level)
-        : deep[deepIndex % deep.length];
+  const level = which === "deep" ? deepIndex + 1 : stats.level;
+  const fen = usePosition(which, level, today, count);
   function next(clean) {
-    if (which === "daily") {
-      const d = {
+    const updated = {
+      ...stats,
+      deep: deepIndex + Number(which === "deep"),
+      level: stats.level + Number(which === "ladder"),
+      solved: stats.solved + 1,
+    };
+    if (which === "daily")
+      updated.daily = {
         ...daily,
         list: [...daily.list, clean && !daily.missed],
         missed: false,
       };
-      save("daily", d);
-      D(d);
-    }
-    if (which === "deep") {
-      save("deep", deepIndex + 1);
-      B(deepIndex + 1);
-    }
-    progress({
-      ...stats,
-      level: stats.level + Number(which === "ladder"),
-      solved: stats.solved + 1,
-    });
+    progress(updated);
   }
   const [copied, C] = useState(false),
     [copyText, CopyText] = useState("");
@@ -103,13 +108,12 @@ export default function Puzzle({ settings, paint, stats, progress, go }) {
   }
   return (
     <Round
-      key={which + fen + count + attempt}
+      key={which + fen + count + level}
       {...{ settings, paint, fen, next, which, completed }}
       missed={() => {
         if (which === "daily") {
           let d = { ...daily, missed: true };
-          save("daily", d);
-          D(d);
+          if (!daily.missed) progress({ ...stats, daily: d });
         }
       }}
     >
@@ -172,7 +176,14 @@ export default function Puzzle({ settings, paint, stats, progress, go }) {
                 {copied ? "Copied!" : "Share my result"}
               </button>
               {copyText && <textarea readOnly value={copyText} />}
-              <button onClick={() => W("ladder")}>Keep solving</button>
+              <button
+                onClick={() => {
+                  W("ladder");
+                  history.replaceState(null, "", "#ladder");
+                }}
+              >
+                Keep solving
+              </button>
             </>
           ) : (
             <p>
@@ -256,7 +267,24 @@ function Round({
     g.undo();
     assist();
     H(m.lan);
-    M("Look at " + m.from + " → " + m.to);
+    M(
+      "Look at " +
+        m.from +
+        " → " +
+        m.to +
+        (m.promotion
+          ? " · Promote to " +
+            { q: "queen", r: "rook", b: "bishop", n: "knight" }[m.promotion]
+          : ""),
+    );
+  }
+  function reset() {
+    g.load(fen);
+    V(false);
+    S(0);
+    H("");
+    M("");
+    F(g.turn() === "b");
   }
   return (
     <>
@@ -290,6 +318,9 @@ function Round({
       </div>
       <aside className="panel">
         {children}
+        {which === "deep" && step === 1 && !win && (
+          <button onClick={reset}>Retry from the start</button>
+        )}
         {!completed && (
           <>
             <div className={"notice " + (win ? "win" : "")} aria-live="polite">

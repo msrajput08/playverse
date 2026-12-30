@@ -33,10 +33,18 @@ export function search(fen, skill, ms, reply) {
         ready = true;
         pump();
       }
+      if (active && String(data).startsWith("info ")) {
+        const match = String(data).match(/ score (cp|mate) (-?\d+)/);
+        if (match)
+          active.score =
+            match[1] === "cp"
+              ? Number(match[2])
+              : Math.sign(+match[2]) * (10000 - Math.abs(+match[2]));
+      }
       if (String(data).startsWith("bestmove ")) {
         const done = active;
         active = null;
-        if (done && !done.stale) done.reply(data.split(" ")[1]);
+        if (done && !done.stale) done.reply(data.split(" ")[1], done.score);
         pump();
       }
     };

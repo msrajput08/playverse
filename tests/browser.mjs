@@ -61,7 +61,14 @@ try {
     /[a-h][1-8]/g,
   );
   await move(a, from, to);
-  if (await a.locator(".cover").count()) await click(a, "Queen");
+  if (await a.locator(".cover").count())
+    await click(
+      a,
+      (await a.locator(".notice").innerText())
+        .split(" to ")
+        .at(-1)
+        .replace(/^./, (c) => c.toUpperCase()),
+    );
   await click(a, "Continue");
   await a.locator(".progress .retry").waitFor();
   for (const p of [a, b]) {
@@ -78,9 +85,69 @@ try {
   await click(w, "Offer draw");
   await click(black, "Accept draw");
   await w.getByRole("heading", { name: "Draw" }).waitFor();
+  await click(w, "Analyze game");
+  await w.getByText("Game review", { exact: true }).first().waitFor();
+  await click(w, "Back");
+  await w.locator(".turning").waitFor();
+  await click(w, "Play another");
+  await click(w, "Invite a friend");
+  const link = await w.locator(".urlBox").inputValue();
+  const friend = await guest(412, 870);
+  await friend.goto("about:blank");
+  await friend.goto(link);
+  await click(friend, "Join game");
+  await Promise.all(
+    [w, friend].map((p) => p.locator(".clock").first().waitFor()),
+  );
+  await friend.reload();
+  await friend.locator(".clock").first().waitFor();
+  await click(friend, "Resign");
+  await friend
+    .getByRole("dialog")
+    .getByRole("button", { name: "Resign" })
+    .click();
+  await w.getByRole("heading", { name: "You won" }).waitFor();
+  await click(w, "Play");
+  if (await w.getByRole("button", { name: "New game" }).count())
+    await click(w, "New game");
+  await click(w, "Pass & play");
+  await click(w, "Start game");
+  for (const m of ["f2f3", "e7e5", "g2g4", "d8h4"])
+    await move(w, m.slice(0, 2), m.slice(2));
+  await w.getByText("Black wins by checkmate").waitFor();
+  await click(w, "Analyze game");
+  await w.getByText(/Turning point/).waitFor();
+  await w.locator(".turning").click();
+  await click(w, "What if?");
+  await w.getByText("What if?", { exact: true }).waitFor();
+  await click(w, "Return to original game");
+  await w.getByText("Black wins by checkmate").waitFor();
+  await click(w, "Guest");
+  await w.locator(".recents .gameRow").first().waitFor();
+  await click(w, "Close");
+  await click(w, "Puzzles");
+  await click(w, "Endless");
+  await w.waitForFunction(() => !!localStorage["pv2-board-ladder-2"]);
+  await click(w, "Mate in 2");
+  for (let j = 0; j < 2; j++) {
+    await click(w, "Show hint");
+    const msg = await w.locator(".notice").innerText();
+    const sq = msg.match(/[a-h][1-8]/g);
+    await move(w, ...sq);
+    if (msg.includes("Promote"))
+      await click(
+        w,
+        msg
+          .split(" to ")
+          .at(-1)
+          .replace(/^./, (c) => c.toUpperCase()),
+      );
+  }
+  await click(w, "Continue");
+  await w.getByText("Level 2", { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "Passed mobile and desktop layout, Stockfish, persistence, variation, daily, pairing, moves and draw",
+    "Passed mobile and desktop layout, Stockfish, persistence, variation, daily, pairing, moves, draw, private invites, reconnect, resignation, checkmate, analysis, generation and deep puzzles",
   );
 } finally {
   console.log(errors);

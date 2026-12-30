@@ -1107,3 +1107,110 @@ footer {
       calc(100% + 75px) center;
   }
 }
+input.urlBox {
+  width: 100%;
+  height: 46px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  background: #101119;
+  font: 13px monospace;
+  color: var(--accent);
+}
+.fair {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--mute);
+}
+.fair svg {
+  vertical-align: middle;
+  margin-right: 8px;
+  color: var(--accent);
+}
+.gameRow small {
+  display: block;
+  font-weight: 500;
+  color: var(--mute);
+}
+@media (max-width: 860px) {
+  .onlinePreview {
+    display: none;
+  }
+  .onlinePreview + .panel {
+    margin-top: 16px;
+  }
+}
+.moves {
+  position: relative;
+}
+.review {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 12px;
+  background: #12131b;
+  display: grid;
+  gap: 7px;
+}
+.review small {
+  font-size: 11px;
+  color: var(--mute);
+}
+.review .graph {
+  width: 100%;
+  height: 60px;
+  background: linear-gradient(180deg, #ffffff08 50%, #0002 50%);
+  border-radius: 6px;
+}
+.turning {
+  text-align: left;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 550;
+}
+.turning b {
+  display: block;
+  color: var(--accent);
+  margin-top: 5px;
+  font-size: 14px;
+}
+.smallAction {
+  font-size: 12px;
+  min-height: 28px;
+  padding: 5px;
+}
+.recents {
+  display: grid;
+  gap: 7px;
+  max-height: 190px;
+  overflow: auto;
+}
+.recents .gameRow {
+  flex-shrink: 0;
+}
+.returnGame,
+.onlineAction {
+  font-size: 13px;
+  min-height: 40px;
+}
+.onlineAction {
+  margin-top: -10px;
+  color: #dbdbe6;
+  border: 1px solid var(--line);
+  background: #22232e;
+}
+.onlineAction svg:last-child {
+  width: 15px;
+}
+.onlineAction:hover {
+  color: var(--accent);
+}
+@media (max-height: 810px) {
+  .onlineAction {
+    margin-top: -5px;
+  }
+}
+@media (max-width: 860px) {
+  .onlineAction {
+    margin-top: 0;
+  }
+}

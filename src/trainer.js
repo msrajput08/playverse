@@ -1,8 +1,7 @@
-import { Chess } from "chess.js";
 import { mix, dice } from "./tools.js";
 import originals from "./puzzles.json" with { type: "json" };
 // Mirror files only without castling rights, or invert ranks and swap colors.
-// Each variation is checked before use, including any extra material.
+// The fallback deck is also used when a worker cannot start.
 export function transform(fen, x, y) {
   const parts = fen.split(" "),
     ranks = parts[0].split("/");
@@ -35,20 +34,5 @@ export function ladder(level) {
   const r = dice(cycle * 9359 + level),
     base = mix(originals, dice(cycle * 513 + 17))[(level - 1) % n];
   const start = transform(base, !!r(2), !!r(2));
-  if (!cycle) return start;
-  let pos = new Chess(start);
-  const side = pos.turn();
-  // Vary quiet supporting squares while keeping exactly one mate in one.
-  for (let i = 0; i < Math.min(4, cycle); i++) {
-    const sq = "abcdefgh"[r(8)] + (2 + r(6));
-    if (pos.get(sq)) continue;
-    const copy = new Chess(pos.fen());
-    copy.put({ type: r(3) ? "p" : "n", color: side === "b" ? "w" : "b" }, sq);
-    if (
-      !copy.inCheck() &&
-      copy.moves().filter((m) => m.endsWith("#")).length === 1
-    )
-      pos = copy;
-  }
-  return pos.fen();
+  return start;
 }

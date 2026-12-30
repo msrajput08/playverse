@@ -1,6 +1,7 @@
 import { Chess } from "chess.js";
 const pools = { bullet: 60, blitz: 300, rapid: 600 };
-const modeFor = (value) => (Object.hasOwn(pools, value) ? value : "rapid");
+const modeFor = (value) =>
+  typeof value === "string" && Object.hasOwn(pools, value) ? value : "rapid";
 const key = (fen) => fen.split(" ").slice(0, 4).join(" ");
 const cookieName = "pvseat";
 const invert = (c) => (c === "w" ? "b" : "w");
@@ -92,20 +93,49 @@ export async function handle(request, db, now = Date.now()) {
   }
   if (data.op === "save") {
     if (!member) return fail("Sign in to sync", 403);
-    const { level, solved, wins } = data;
+    const { level, solved, wins, deep = 0, daily } = data;
     if (
-      ![level, solved, wins].every(
+      ![level, solved, wins, deep].every(
         (v) => Number.isSafeInteger(v) && v >= 0 && v < 1e9,
       )
     )
       return fail("Invalid values");
+    const goodDaily =
+      daily &&
+      daily.day === new Date(now).toISOString().slice(0, 10) &&
+      Array.isArray(daily.list) &&
+      daily.list.length <= 5 &&
+      daily.list.every((x) => typeof x === "boolean") &&
+      typeof daily.missed === "boolean";
     await stmt(
-      "UPDATE players SET progress=json_object('level',max(?,coalesce(json_extract(progress,'$.level'),1)),'solved',max(?,coalesce(json_extract(progress,'$.solved'),0)),'wins',max(?,coalesce(json_extract(progress,'$.wins'),0))) WHERE id=?",
+      `UPDATE players SET progress=json_set(progress,
+        '$.level',max(?,coalesce(json_extract(progress,'$.level'),1)),
+        '$.solved',max(?,coalesce(json_extract(progress,'$.solved'),0)),
+        '$.wins',max(?,coalesce(json_extract(progress,'$.wins'),0)),
+        '$.deep',max(?,coalesce(json_extract(progress,'$.deep'),0))) WHERE id=?`,
       level,
       solved,
       wins,
+      deep,
       uid,
     ).run();
+    if (goodDaily)
+      await stmt(
+        `UPDATE players SET progress=json_set(progress,'$.daily',json(?))
+    WHERE id=? AND (coalesce(json_extract(progress,'$.daily.day'),'')!=?
+    OR json_array_length(progress,'$.daily.list')<?
+    OR (json_array_length(progress,'$.daily.list')=? AND ?=1))`,
+        JSON.stringify({
+          day: daily.day,
+          list: daily.list,
+          missed: daily.missed,
+        }),
+        uid,
+        daily.day,
+        daily.list.length,
+        daily.list.length,
+        +daily.missed,
+      ).run();
     return reply({ ok: true });
   }
   const profile = () => ({
@@ -124,6 +154,63 @@ export async function handle(request, db, now = Date.now()) {
     ).all();
     return reply(matches.results);
   }
+  // A private invitation is a single host seat. Only the challenger claims it,
+  // and the two seats are bound atomically. A private room never awards Elo.
+  if (!me.active && data.op === "invite") {
+    const ticket = mode + ":private:" + crypto.randomUUID();
+    await stmt(
+      "UPDATE players SET queue=?,ping=? WHERE id=? AND active IS NULL",
+      ticket,
+      now,
+      uid,
+    ).run();
+    me = await player();
+  }
+  if (!me.active && data.op === "claim") {
+    if (
+      typeof data.invite !== "string" ||
+      !/^(bullet|blitz|rapid):private:[0-9a-f-]{36}$/.test(data.invite)
+    )
+      return fail("Invalid invitation");
+    const ticket = data.invite,
+      clock = ticket.split(":")[0],
+      ms = pools[clock] * 1000;
+    const gid = crypto.randomUUID(),
+      fen = new Chess().fen(),
+      white = parseInt(gid[0], 16) % 2 === 0;
+    await db.batch([
+      stmt(
+        `INSERT INTO matches(id,white,black,mode,rated,fen,moves,positions,updated,wc,bc,version)
+      SELECT ?,${white ? "a.id,b.id" : "b.id,a.id"},?,0,?,'[]',?,?,?,?,0
+      FROM players a JOIN players b ON a.id!=b.id
+      WHERE a.id=? AND a.active IS NULL AND b.active IS NULL AND b.queue=? AND b.ping>? LIMIT 1`,
+        gid,
+        clock,
+        fen,
+        JSON.stringify([key(fen)]),
+        now,
+        ms,
+        ms,
+        uid,
+        ticket,
+        now - 45000,
+      ),
+      stmt(
+        "UPDATE players SET active=?,queue=NULL WHERE id IN (SELECT white FROM matches WHERE id=? UNION SELECT black FROM matches WHERE id=?)",
+        gid,
+        gid,
+        gid,
+      ),
+    ]);
+    me = await player();
+    if (!me.active)
+      return fail(
+        me.queue === ticket
+          ? "Open this link in a different browser or on another device."
+          : "This invitation was used or the host left. Ask for a new link.",
+        409,
+      );
+  }
   if (data.op === "cancel") {
     await stmt("UPDATE players SET queue=NULL WHERE id=?", uid).run();
     me = await player();
@@ -140,7 +227,15 @@ export async function handle(request, db, now = Date.now()) {
       ).run();
       me = await player();
     }
-    if (me.queue) {
+    if (me.queue?.includes(":private:")) {
+      await stmt(
+        "UPDATE players SET ping=? WHERE id=? AND queue=?",
+        now,
+        uid,
+        me.queue,
+      ).run();
+      me = await player();
+    } else if (me.queue) {
       const q = me.queue,
         clock = modeFor(q.split(":")[0]),
         ms = pools[clock] * 1000;
@@ -179,7 +274,11 @@ export async function handle(request, db, now = Date.now()) {
     }
   }
   const id = data.game || me.active;
-  if (!id) return reply({ waiting: !!me.queue });
+  if (!id)
+    return reply({
+      waiting: !!me.queue,
+      invite: me.queue?.includes(":private:") ? me.queue : null,
+    });
   if (typeof id !== "string") return fail("Unknown match");
   const get = () =>
     stmt(
@@ -192,8 +291,22 @@ export async function handle(request, db, now = Date.now()) {
   if (!g) return fail("Unknown match", 404);
   const color = g.white === uid ? "w" : "b",
     side = g.fen.split(" ")[1];
-  const white = await stmt("SELECT * FROM players WHERE id=?", g.white).first(),
-    black = await stmt("SELECT * FROM players WHERE id=?", g.black).first();
+  if (
+    data.op === "poll" &&
+    data.version === g.version &&
+    !g.result &&
+    now - g.updated < g[side + "c"]
+  ) {
+    return reply({ same: true, elapsed: Math.max(0, now - g.updated) });
+  }
+  const white = await stmt(
+      "SELECT alias,bullet,blitz,rapid FROM players WHERE id=?",
+      g.white,
+    ).first(),
+    black = await stmt(
+      "SELECT alias,bullet,blitz,rapid FROM players WHERE id=?",
+      g.black,
+    ).first();
   const m = modeFor(g.mode);
   if (!g.result) {
     const remaining = g[side + "c"] - Math.max(0, now - g.updated);
@@ -259,6 +372,30 @@ export async function handle(request, db, now = Date.now()) {
         else if (positions.filter((x) => x === key(g.fen)).length >= 3)
           end("draw", "Repetition");
       }
+      if (g.result) {
+        if (remaining > 0 && data.op !== "move") g[side + "c"] = remaining;
+        g.updated = now;
+        // No points for an abandoned start or repeated rating trades.
+        if (g.rated && JSON.parse(g.moves).length < 2) {
+          g.reason += " · Unrated start";
+          g.rated = 0;
+        } else if (g.rated) {
+          const previous = await stmt(
+            `SELECT count(*) n FROM matches WHERE rated=1 AND result IS NOT NULL AND mode=? AND updated>?
+          AND ((white=? AND black=?) OR (white=? AND black=?))`,
+            m,
+            now - 86400000,
+            g.white,
+            g.black,
+            g.black,
+            g.white,
+          ).first();
+          if (previous.n >= 3) {
+            g.reason += " · Daily pairing limit";
+            g.rated = 0;
+          }
+        }
+      }
       const nonce = crypto.randomUUID();
       let delta =
         g.rated && g.result
@@ -270,7 +407,7 @@ export async function handle(request, db, now = Date.now()) {
           : 0;
       const writes = [
         stmt(
-          "UPDATE matches SET fen=?,moves=?,positions=?,updated=?,wc=?,bc=?,version=version+1,result=?,reason=?,nonce=?,delta=?,draw=? WHERE id=? AND version=? AND result IS NULL",
+          "UPDATE matches SET fen=?,moves=?,positions=?,updated=?,wc=?,bc=?,version=version+1,result=?,reason=?,nonce=?,delta=?,draw=?,rated=? WHERE id=? AND version=? AND result IS NULL",
           g.fen,
           g.moves,
           g.positions,
@@ -282,6 +419,7 @@ export async function handle(request, db, now = Date.now()) {
           nonce,
           delta,
           g.draw,
+          g.rated,
           id,
           g.version,
         ),

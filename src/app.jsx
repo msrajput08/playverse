@@ -49,10 +49,27 @@ const levels = [
   "Expert",
   "Master",
 ];
-const empty = { wins: 0, solved: 0, level: 1 };
+const empty = { wins: 0, solved: 0, level: 1, deep: 0 };
 function start(bot = true, skill = 2, color = "w", fen) {
   const side = color === "random" ? (Math.random() < 0.5 ? "b" : "w") : color;
   return { bot, skill, side, flip: side === "b", fen, started: !!fen, pgn: "" };
+}
+function storeFinished(state, g, result) {
+  if (state.fen || state.archived) return;
+  const entry = {
+    ...state,
+    pgn: g.pgn(),
+    archived: true,
+    date: Date.now(),
+    result,
+  };
+  save(
+    "recent",
+    [entry, ...read("recent", []).filter((v) => v.pgn !== entry.pgn)].slice(
+      0,
+      20,
+    ),
+  );
 }
 function restore(game) {
   const g = new Chess(game.fen);
@@ -89,6 +106,11 @@ function Local({
       ? g
       : new Chess(review ? hist[review - 1].after : state.fen);
   const last = hist[(review ?? hist.length) - 1];
+  if (over)
+    g.header(
+      "Result",
+      g.isCheckmate() ? (turn === "w" ? "0-1" : "1-0") : "1/2-1/2",
+    );
   function set(st) {
     update(st);
     save("game", st);
@@ -97,12 +119,20 @@ function Local({
     V(null);
     H("");
     E(false);
+    const result = status(g);
+    if (result) {
+      g.header(
+        "Result",
+        g.isCheckmate() ? (g.turn() === "w" ? "0-1" : "1-0") : "1/2-1/2",
+      );
+      storeFinished(state, g, result);
+    }
     set({ ...state, pgn: g.pgn(), started: true });
   }
   function play(m) {
     const moved = g.move(m);
     sound(moved.captured ? "capture" : "move");
-    if (bot && moved.color === side && g.isCheckmate())
+    if (bot && !state.fen && moved.color === side && g.isCheckmate())
       progress({ ...stats, wins: stats.wins + 1 });
     commit();
   }
@@ -111,8 +141,22 @@ function Local({
     if (bot && g.turn() !== side) g.undo();
     commit();
   }
+  function resume() {
+    const source = state.returnTo;
+    if (!source) return;
+    set(source);
+    G(restore(source));
+    V(null);
+    H("");
+    E(false);
+    A(false);
+    B(source.bot);
+    L(source.skill);
+    C(source.side);
+  }
   function launch() {
-    const fresh = start(computer, strength, color);
+    const fresh = start(computer, strength, computer ? color : "w");
+    window.scrollTo({ top: 0, behavior: "smooth" });
     set({ ...fresh, started: true });
     G(new Chess());
     V(null);
@@ -256,7 +300,7 @@ function Local({
       </button>
     </>
   );
-  const daily = read("daily", null);
+  const daily = stats.daily;
   return (
     <>
       <div className="boardArea">
@@ -318,6 +362,13 @@ function Local({
           {picking ? (
             <>
               {config}
+              {!ask && (
+                <button className="onlineAction" onClick={() => go("online")}>
+                  <Globe2 />
+                  Play online
+                  <ArrowRight />
+                </button>
+              )}
               {ask && <button onClick={() => A(false)}>Back to game</button>}
             </>
           ) : (
@@ -338,7 +389,14 @@ function Local({
                           ? "You’re in check"
                           : "Your move")}
               </h2>
+              {state.returnTo && (
+                <button className="returnGame" onClick={resume}>
+                  Return to original game
+                </button>
+              )}
               <History
+                finished={!!over}
+                side={bot ? side : null}
                 game={g}
                 review={review}
                 setReview={(v) => {
@@ -393,13 +451,14 @@ function Local({
     </>
   );
 }
-function Account({ profile, stats, login, replay, locked }) {
-  const [games, S] = useState(null);
+function Account({ profile, stats, login, replay, locked, localReplay }) {
+  const [games, S] = useState(null),
+    [failure, Fail] = useState(false);
   useEffect(() => {
     if (profile)
       api("history")
         .then(S)
-        .catch(() => S([]));
+        .catch(() => Fail(true));
   }, [profile]);
   return (
     <>
@@ -437,6 +496,8 @@ function Account({ profile, stats, login, replay, locked }) {
           Sign in with ChatGPT
         </button>
       )}
+      <h4>Finished on this device</h4>
+      <Recents locked={locked} open={localReplay} />
       <h4>Online history</h4>
       {games?.length ? (
         games.map((m) => (
@@ -446,7 +507,11 @@ function Account({ profile, stats, login, replay, locked }) {
             disabled={locked}
             onClick={() => replay(m.id)}
           >
-            <b>{m.mode}</b> {m.reason} ·{" "}
+            <b>
+              {m.mode}
+              <small>{new Date(m.updated).toLocaleDateString()}</small>
+            </b>{" "}
+            {m.reason} ·{" "}
             {m.result === "draw"
               ? "Draw"
               : m.result === (m.light ? "w" : "b")
@@ -456,15 +521,50 @@ function Account({ profile, stats, login, replay, locked }) {
           </button>
         ))
       ) : (
-        <p>No completed online matches yet.</p>
+        <p>
+          {failure
+            ? "Could not load your history. Open your profile again to retry."
+            : !games
+              ? "Loading games…"
+              : "No completed online matches yet."}
+        </p>
       )}
     </>
+  );
+}
+function Recents({ locked, open }) {
+  const list = read("recent", []);
+  if (!list.length)
+    return (
+      <p>
+        Finish a game against Stockfish or a friend on this board to save it
+        here.
+      </p>
+    );
+  return (
+    <div className="recents">
+      {list.map((v) => (
+        <button
+          key={v.date}
+          className="gameRow"
+          disabled={locked}
+          onClick={() => open(v)}
+        >
+          <b>
+            {v.bot ? "Bot " + (v.skill + 1) : "Local"}
+            <small>{new Date(v.date).toLocaleDateString()}</small>
+          </b>
+          {v.result}
+          <ArrowRight />
+        </button>
+      ))}
+    </div>
   );
 }
 const page = () =>
   ["daily", "ladder", "deep"].includes(location.hash.slice(1))
     ? "puzzles"
-    : location.hash === "#online"
+    : location.hash === "#online" || location.hash.startsWith("#invite=")
       ? "online"
       : "play";
 function App() {
@@ -474,7 +574,12 @@ function App() {
     ),
     [modal, M] = useState(""),
     [profile, P] = useState(null),
-    [stats, S] = useState(() => read("stats-guest", empty)),
+    [stats, S] = useState(() => ({
+      ...empty,
+      daily: read("daily", null),
+      deep: read("deep", 0),
+      ...read("stats-guest", empty),
+    })),
     [audio, U] = useState(() => read("audio", true)),
     [locked, K] = useState(false),
     [select, Q] = useState(null),
@@ -501,9 +606,21 @@ function App() {
       const merged = Object.fromEntries(
         Object.keys(empty).map((k) => [
           k,
-          Math.max(local[k], p.progress[k] || 0),
+          Math.max(local[k] ?? empty[k], p.progress[k] || 0),
         ]),
       );
+      const a = local.daily || (!p.member ? read("daily", null) : null),
+        b = p.progress.daily;
+      if (!p.member) merged.deep = Math.max(merged.deep, read("deep", 0));
+      const daily = [a, b]
+        .filter((d) => d?.day === day())
+        .sort(
+          (x, y) =>
+            y.list.length - x.list.length ||
+            Number(y.missed) - Number(x.missed),
+        )[0];
+      if (daily) merged.daily = daily;
+      save("stats-" + (p.member ? p.alias : "guest"), merged);
       S(merged);
       if (auto && p.active) {
         R((v) => v + 1);
@@ -511,7 +628,10 @@ function App() {
       }
       if (
         p.member &&
-        Object.keys(empty).some((k) => merged[k] > (p.progress[k] || empty[k]))
+        ((daily && daily !== b) ||
+          Object.keys(empty).some(
+            (k) => merged[k] > (p.progress[k] || empty[k]),
+          ))
       )
         await api("save", merged);
     } catch {
@@ -519,8 +639,23 @@ function App() {
     }
   }
   useEffect(() => {
+    const navigate = () => {
+      if (locked) {
+        history.replaceState(null, "", "#online");
+        return;
+      }
+      M("");
+      Q(null);
+      R((v) => v + 1);
+      T(page());
+    };
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, [locked]);
+  useEffect(() => {
     if (!guestBuild) refresh(true);
-    else if (tab === "online") window.location.replace(liveSite + "#online");
+    else if (tab === "online")
+      window.location.replace(liveSite + location.hash);
   }, []);
   function progress(value) {
     S(value);
@@ -528,10 +663,15 @@ function App() {
     if (profile?.member)
       api("save", value).catch(() => W("Sync failed · Retry"));
   }
-  function fork(fen) {
-    save("game", start(true, 2, new Chess(fen).turn(), fen));
+  function localReplay(next) {
+    const current = read("game", start());
+    const back = current.returnTo || current;
+    save("game", { ...next, returnTo: back.started ? back : null });
     R(rev + 1);
     go("play");
+  }
+  function fork(fen) {
+    localReplay(start(true, 2, new Chess(fen).turn(), fen));
   }
   const common = { settings, paint, stats, progress, go, profile, fork };
   return (
@@ -655,6 +795,7 @@ function App() {
                   Level {stats.level} · {stats.solved} solved · {stats.wins}{" "}
                   computer wins
                 </p>
+                <Recents open={localReplay} />
                 <a className="exit" href={liveSite}>
                   Open Playverse for accounts and ratings
                 </a>
@@ -664,6 +805,7 @@ function App() {
             ) : (
               <Account
                 {...{ profile, stats, login, locked }}
+                localReplay={localReplay}
                 replay={(id) => go("online", id)}
               />
             )}

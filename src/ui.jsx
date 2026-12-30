@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { Review } from "./Review";
 import { Piece } from "./Board";
 import {
   Bot,
@@ -12,11 +13,8 @@ import {
   ChevronsLeft,
   ChevronsRight,
   GitFork,
-  Settings2,
   Palette,
   X,
-  Monitor,
-  SquareCheck,
 } from "lucide-react";
 export function Seat({
   label,
@@ -68,6 +66,32 @@ export function Seat({
   );
 }
 export function Frame({ children, title, close }) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    const active = document.activeElement;
+    const panel = dialog.current;
+    panel.querySelector("button")?.focus({ preventScroll: true });
+    const prior = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function trap(e) {
+      if (e.key !== "Tab") return;
+      const targets = Array.from(
+        panel.querySelectorAll("button:not([disabled]),a[href],input,textarea"),
+      );
+      const edge = e.shiftKey ? 0 : targets.length - 1;
+      if (document.activeElement === targets[edge]) {
+        e.preventDefault();
+        targets[e.shiftKey ? targets.length - 1 : 0]?.focus();
+      }
+    }
+    panel.addEventListener("keydown", trap);
+    return () => {
+      panel.removeEventListener("keydown", trap);
+      document.body.style.overflow = prior;
+      active?.focus({ preventScroll: true });
+    };
+  }, []);
+
   useEffect(() => {
     const key = (e) => {
       if (e.key === "Escape") close();
@@ -78,6 +102,8 @@ export function Frame({ children, title, close }) {
   return (
     <div className="shade" onClick={close}>
       <section
+        ref={dialog}
+        aria-label={title}
         className="dialog"
         role="dialog"
         aria-modal="true"
@@ -158,17 +184,24 @@ export function Appearance({ settings, set, close }) {
     </Frame>
   );
 }
-export function History({ game, review, setReview, fork }) {
+export function History({ game, review, setReview, fork, finished, side }) {
   const moves = game.history(),
     n = moves.length,
     where = review ?? n,
     scroll = useRef();
   useEffect(() => {
     if (review === null) scroll.current.scrollTop = scroll.current.scrollHeight;
+    else {
+      const m = scroll.current.querySelector(".mark");
+      scroll.current.scrollTop = m
+        ? m.offsetTop - scroll.current.clientHeight / 2
+        : 0;
+    }
   }, [n, review]);
   function go(at) {
     setReview(at === n ? null : at);
   }
+  const number = Number(game.getHeaders().FEN?.split(" ")[5] || 1);
   const firstBlack = game.getHeaders().FEN?.split(" ")[1] === "b";
   const lines = firstBlack ? ["", ...moves] : moves;
   return (
@@ -195,7 +228,7 @@ export function History({ game, review, setReview, fork }) {
             (m, i) =>
               i % 2 === 0 && (
                 <div key={i}>
-                  <small>{i / 2 + 1}.</small>
+                  <small>{i / 2 + number}.</small>
                   {[i, i + 1].map(
                     (j) =>
                       lines[j] && (
@@ -231,9 +264,12 @@ export function History({ game, review, setReview, fork }) {
           ),
         )}
       </div>
+      {finished && <Review {...{ game, review, setReview, side }} />}
       {review !== null && (
         <div className="row">
-          <button onClick={() => go(n)}>Live board</button>
+          <button onClick={() => go(n)}>
+            {finished ? "Final board" : "Live board"}
+          </button>
           <button className="tint" onClick={fork}>
             <GitFork />
             What if?
@@ -249,6 +285,10 @@ export function fromMove(s) {
 export async function api(op, params = {}) {
   const res = await fetch("/api/play", {
     method: "POST",
+    signal:
+      typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(12500)
+        : undefined,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ op, ...params }),
   });

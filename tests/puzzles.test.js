@@ -46,3 +46,26 @@ test("every advanced puzzle has a forcing check against all replies", () => {
     );
   }
 });
+import { generate, force } from "../src/generate.js";
+test("generated games have legal, deterministic solutions", () => {
+  for (const two of [true, false]) {
+    const found = new Set();
+    for (const i of [1, 2, 3, 4]) {
+      const fen = generate(i, two);
+      if (!fen) continue;
+      const g = new Chess(fen);
+      assert.equal(
+        g.moves().filter((m) => m.endsWith("#")).length,
+        Number(!two),
+      );
+      if (two)
+        assert.equal(
+          g.moves().filter((m) => m.endsWith("+") && force(g, m)).length,
+          1,
+        );
+      found.add(fen);
+    }
+    assert.ok(found.size >= 3);
+  }
+  assert.equal(generate(7, false), generate(7, false));
+});

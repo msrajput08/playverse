@@ -4,14 +4,14 @@ import { Board } from "./Board";
 import { api, Controls, Frame, History, Seat, fromMove, textSide } from "./ui";
 import {
   Globe2,
-  Timer,
+  Link2,
+  Copy as CopyIcon,
   Flag,
   Handshake,
   Trophy,
   Radio,
   UsersRound,
   ShieldCheck,
-  Clock3,
 } from "lucide-react";
 import { sound } from "./tools";
 const groups = { bullet: "1 min", blitz: "5 min", rapid: "10 min" };
@@ -123,6 +123,16 @@ export default function Online({
     [now, N] = useState(Date.now()),
     [flip, F] = useState(false),
     [review, V] = useState(null);
+  const [invite, I] = useState(null),
+    [copied, Copy] = useState(false);
+  const [incoming, Incoming] = useState(() =>
+    location.hash.startsWith("#invite=") ? location.hash.slice(8) : "",
+  );
+  const link = invite ? location.origin + "/#invite=" + invite : "";
+  const scroll = useRef();
+  useEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, [m?.moves.length]);
   const queued = useRef(null),
     busy = useRef(false),
     stale = useRef(false),
@@ -148,17 +158,39 @@ export default function Online({
       });
       if (stale.current) return;
       E("");
+      if (response.same) {
+        const fresh = {
+          ...old,
+          elapsed: response.elapsed,
+          received: Date.now(),
+        };
+        current.current = fresh;
+        Set(fresh);
+        return;
+      }
+      I(response.invite || null);
+      if (op === "invite") Copy(false);
       W(!!response.waiting);
       if (response.id) {
         if (old && response.moves.length > old.moves.length) sound("move");
         const updated = { ...response, received: Date.now() };
         current.current = updated;
         Set(updated);
-        if (!old) F(response.color === "b");
+        if (!old) {
+          F(response.color === "b");
+          Incoming("");
+          history.replaceState(null, "", "#online");
+          if (!response.result) window.scrollTo({ top: 0, behavior: "smooth" });
+        }
         if (response.result && !old?.result) refresh();
       }
     } catch (e) {
-      E(e.message);
+      if (!stale.current)
+        E(
+          e.name === "TimeoutError"
+            ? "Connection timed out. Check your connection and retry."
+            : e.message,
+        );
     } finally {
       busy.current = false;
       B(false);
@@ -179,7 +211,10 @@ export default function Online({
   useEffect(() => {
     lock(waiting || live || pending);
     if (!live && !waiting) return;
-    const poll = setInterval(() => send("poll"), waiting ? 2300 : 1300);
+    const poll = setInterval(
+      () => send("poll"),
+      waiting ? 2000 : m?.mode === "bullet" ? 700 : 1200,
+    );
     const tick = setInterval(() => N(Date.now()), 300);
     return () => {
       clearInterval(poll);
@@ -189,6 +224,23 @@ export default function Online({
   const g = useMemo(() => {
     const board = new Chess();
     for (let v of m?.moves || []) board.move(fromMove(v));
+    if (m)
+      board.header(
+        "White",
+        m.white,
+        "Black",
+        m.black,
+        "Event",
+        "Playverse " + m.mode,
+        "Result",
+        m.result === "draw"
+          ? "1/2-1/2"
+          : m.result === "w"
+            ? "1-0"
+            : m.result === "b"
+              ? "0-1"
+              : "*",
+      );
     return board;
   }, [m?.id, m?.moves?.length]);
   if (!m)
@@ -207,18 +259,87 @@ export default function Online({
             <Globe2 />
             Worldwide matchmaking
           </div>
-          <h2>{waiting ? "Finding a player…" : "Play online"}</h2>
+          <h2>
+            {waiting
+              ? invite
+                ? "Invite a friend"
+                : "Finding a player…"
+              : incoming
+                ? "Chess invitation"
+                : "Play online"}
+          </h2>
           {waiting ? (
             <>
-              <div className="radar">
-                <Radio />
-              </div>
-              <p>
-                {groups[mode]} · {rated ? "Rated" : "Casual"}. Waiting for
-                another person in this queue. Stay on this page.
-              </p>
+              {invite ? (
+                <>
+                  <p>
+                    Share this single-use link. Keep this tab open until your
+                    friend joins for a {groups[mode]} casual game.
+                  </p>
+                  <input
+                    className="urlBox"
+                    aria-label="Invitation link"
+                    readOnly
+                    value={link}
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <button
+                    className="primary"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(link);
+                        Copy(true);
+                      } catch {
+                        document.querySelector(".urlBox").select();
+                        E("Select the link and copy it manually.");
+                      }
+                    }}
+                  >
+                    <CopyIcon />
+                    {copied ? "Copied" : "Copy invite link"}
+                  </button>
+                  <div className="notice">Waiting for your friend…</div>
+                </>
+              ) : (
+                <>
+                  <div className="radar">
+                    <Radio />
+                  </div>
+                  <p>
+                    {groups[mode]} · {rated ? "Rated" : "Casual"}. Waiting for
+                    another person in this queue. Stay on this page.
+                  </p>
+                </>
+              )}
               <button onClick={() => send("cancel")} disabled={pending}>
                 Cancel search
+              </button>
+            </>
+          ) : incoming ? (
+            <>
+              <div className="notice">
+                {groups[incoming.split(":")[0]] || "Private"} · Casual game
+              </div>
+              <p>
+                Join your friend on this device. The clock starts when you
+                accept.
+              </p>
+              <button
+                className="primary"
+                disabled={pending || !profile}
+                onClick={() => send("claim", { invite: incoming })}
+              >
+                Join game
+              </button>
+              <button
+                disabled={pending}
+                onClick={() => {
+                  Incoming("");
+                  E("");
+                  history.replaceState(null, "", "#online");
+                }}
+              >
+                Back to matchmaking
               </button>
             </>
           ) : (
@@ -255,6 +376,22 @@ export default function Online({
                   Find opponent
                 </button>
               )}
+              {!rated ? (
+                <button
+                  disabled={pending || !profile}
+                  onClick={() => send("invite")}
+                >
+                  <Link2 />
+                  Invite a friend
+                </button>
+              ) : (
+                <div className="fair">
+                  <ShieldCheck />
+                  Both players must move. Only the first three completed games
+                  per opponent and clock count in 24 hours. Play without outside
+                  assistance.
+                </div>
+              )}
               <button onClick={rank}>
                 <Trophy />
                 World rankings
@@ -279,7 +416,7 @@ export default function Online({
         kind="player"
         label={c === m.color ? "You" : c === "w" ? m.white : m.black}
         hot={hot}
-        history={moves}
+        history={moves.slice(0, review ?? moves.length)}
         clock={clock(
           m[c + "c"] - (hot ? m.elapsed + Math.max(0, now - m.received) : 0),
         )}
@@ -330,6 +467,8 @@ export default function Online({
                 : ""}
             </p>
             <History
+              finished
+              side={m.color}
               game={g}
               review={review}
               setReview={V}
@@ -349,7 +488,7 @@ export default function Online({
           </>
         ) : (
           <>
-            <div className="moves">
+            <div className="moves" ref={scroll}>
               {moves.map(
                 (v, i) =>
                   i % 2 === 0 && (

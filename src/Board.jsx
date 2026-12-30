@@ -161,6 +161,7 @@ export function Board({
     [drag, Drag] = useState(null),
     dragStart = useRef(null),
     board = useRef();
+  const [focus, Focus] = useState(52);
   const turn = game.turn(),
     squares = game.board().flat(),
     legal = selected ? game.moves({ square: selected, verbose: true }) : [];
@@ -238,6 +239,28 @@ export function Board({
             className={classes}
             key={sq}
             data-sq={sq}
+            tabIndex={open && j === focus ? 0 : -1}
+            onFocus={() => Focus(j)}
+            onKeyDown={(e) => {
+              if (!open) return;
+              if (e.key === "Escape") {
+                S("");
+                Promote(null);
+                return;
+              }
+              const d = {
+                ArrowLeft: -1,
+                ArrowRight: 1,
+                ArrowUp: -8,
+                ArrowDown: 8,
+              }[e.key];
+              if (!d) return;
+              e.preventDefault();
+              if ((j % 8 === 0 && d === -1) || (j % 8 === 7 && d === 1)) return;
+              board.current
+                .querySelectorAll("[data-sq]")
+                [j + d]?.focus({ preventScroll: true });
+            }}
             aria-label={
               sq +
               (p
@@ -301,6 +324,7 @@ export function Board({
               {promo.map((m) => (
                 <button
                   key={m.promotion}
+                  autoFocus={m.promotion === "q"}
                   aria-label={names[m.promotion]}
                   onClick={() => play(m)}
                 >
