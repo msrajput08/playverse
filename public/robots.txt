@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Sitemap: https://playverse.minty-12-shar.workers.dev/sitemap.xml
