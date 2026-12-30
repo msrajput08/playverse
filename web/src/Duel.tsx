@@ -1,3 +1,4 @@
+import { guestOnly } from "./environment";
 import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Bot, Users, Link2, Copy } from "lucide-react";
@@ -5,12 +6,12 @@ import { initial, advance, legal, bot, sq } from "./rules";
 import { rng, type Props } from "./catalog";
 export default function Duel(props: Props) {
   const { game, seed } = props;
-  const [mode, M] = useState(location.hash.split("/")[1] || "");
+  const [mode, M] = useState(guestOnly ? "" : location.hash.split("/")[1] || "");
   const online = mode.length === 24;
   if (!mode)
     return (
       <div className="modes">
-        {[Bot, Users, Link2].map((Icon, i) => (
+        {(guestOnly ? [Bot, Users] : [Bot, Users, Link2]).map((Icon, i) => (
           <button
             key={i}
             onClick={() => {

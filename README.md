@@ -64,3 +64,7 @@ Set `CHROMIUM` to use an existing Chromium executable. The smoke test opens ever
 This is a development build. Guest stats use IndexedDB. Account profiles are separate and progress updates use last-write-wins. No mid-game resume, password recovery, friend list or public leaderboard yet. Hindi and Marathi cover lobby navigation and filters. Game content and most other controls are English. The first release includes a subset of the longer-term catalog.
 
 Private rooms run in memory on a single server. Browser clients enforce game rules and report scores. This is suitable for casual matches with trusted friends. For public competitive play move game state, hidden cards, scoring and timers to authoritative server logic. Add request throttling, resource limits, monitoring, backup and restore tests, secure HTTPS configuration, privacy review for young players and production accessibility testing before public operation. No ads or payment integration is enabled.
+
+## Vercel guest preview
+
+Import the repository at its root. The tracked vercel.json installs the web dependencies, runs the guest build and serves web/dist. This build keeps all activities, device-local progress, bots and same-device play. The Guest button opens personal progress. It skips the Java API and hides network rooms and account controls. Use the Spring Boot package above for those features.

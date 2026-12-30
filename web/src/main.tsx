@@ -1,3 +1,4 @@
+import { guestOnly } from "./environment";
 import {
   useState as state,
   useEffect,
@@ -212,7 +213,7 @@ function App() {
   const t = translations[lang] || translations[0],
     g = games.find((g) => g.id === route.slice(1).split("/")[0]);
   async function refresh() {
-    let user = await api("me").catch(() => null);
+    let user = guestOnly ? null : await api("me").catch(() => null);
     N(user?.name || "");
     S({
       ...empty,
@@ -350,13 +351,14 @@ function App() {
           <button
             className="primary account"
             onClick={() => {
+              if (guestOnly) return U(true);
               M(true);
               R(false);
               E("");
             }}
           >
             <UserRound />
-            {name || t[4]}
+            {guestOnly ? "Guest" : name || t[4]}
           </button>
         </nav>
       </header>

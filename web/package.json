@@ -5,7 +5,8 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "dev": "vite",
-    "test": "node --experimental-strip-types --test test/*.test.mjs"
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "build:guest": "tsc --noEmit && vite build --mode guest"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
