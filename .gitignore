@@ -2,3 +2,5 @@ node_modules/
 dist/
 public/engine/
 *.log
+
+tests/load/node_modules

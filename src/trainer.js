@@ -36,3 +36,25 @@ export function ladder(level) {
   const start = transform(base, !!r(2), !!r(2));
   return start;
 }
+
+// Collapse mirrored boards, colour-swapped ranks and move-counter changes.
+// These two short checksums are solely for compact deck bookkeeping.
+export function puzzleId(fen) {
+  const key = [false, true]
+    .flatMap((x) =>
+      [false, true].map((y) =>
+        transform(fen, x, y).split(" ").slice(0, 2).join(" "),
+      ),
+    )
+    .sort()[0];
+  let a = 1,
+    b = 0;
+  for (const c of key) {
+    a = Math.imul(a, 31) + c.charCodeAt(0);
+    b = Math.imul(b, 131) + c.charCodeAt(0);
+  }
+  return [a, b].map((v) => (v >>> 0).toString(16).padStart(8, "0")).join("");
+}
+export function unseen(candidates, history) {
+  return candidates.find((fen) => fen && !history.has(puzzleId(fen))) || null;
+}

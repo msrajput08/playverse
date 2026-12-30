@@ -164,3 +164,29 @@ test("account daily and advanced progress survive stale writes", async () => {
   assert.equal(p.progress.deep, 5);
   assert.deepEqual(p.progress.daily.list, [true, false]);
 });
+test("solved boards are private and idempotent when the same solve is retried", async () => {
+  const { send } = setup();
+  await send("a", "profile");
+  await send("b", "profile");
+  for (let i = 0; i < 2; i++)
+    await send("a", "save", {
+      level: 3,
+      solved: 2,
+      wins: 1,
+      puzzle: "0123456789abcdef",
+    });
+  assert.deepEqual((await send("a", "seen")).keys, ["0123456789abcdef"]);
+  assert.deepEqual((await send("b", "seen")).keys, []);
+});
+test("only participants can request a fair-play review after a rated result", async () => {
+  const { pair, send } = setup();
+  const { w, b, game } = await pair();
+  await send(w, "report", { game }, 403);
+  await send(w, "move", { game, version: 0, from: "e2", to: "e4" });
+  await send(b, "move", { game, version: 1, from: "c7", to: "c5" });
+  await send(b, "resign", { game, version: 2 });
+  await send("c", "report", { game }, 404);
+  await send(w, "report", { game });
+  await send(w, "report", { game });
+  assert.equal((await send(w, "profile")).ratings.blitz, 1216);
+});

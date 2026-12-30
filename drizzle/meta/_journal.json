@@ -8,6 +8,13 @@
       "when": 1798618025681,
       "tag": "0000_colossal_white_tiger",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798650210673,
+      "tag": "0001_fine_starhawk",
+      "breakpoints": true
     }
   ]
 }

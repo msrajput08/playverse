@@ -123,6 +123,30 @@ export function Frame({ children, title, close }) {
 export function Appearance({ settings, set, close }) {
   return (
     <Frame title="Appearance" close={close}>
+      <div className="tabs">
+        {[false, true].map((d) => (
+          <button
+            className={(settings.three !== false) === d ? "active" : ""}
+            key={String(d)}
+            onClick={() => set({ ...settings, three: d })}
+          >
+            {d ? "3D table" : "2D board"}
+          </button>
+        ))}
+      </div>
+      {settings.three !== false && (
+        <label className="split">
+          Tilt{" "}
+          <input
+            type="range"
+            min="20"
+            max="40"
+            value={settings.tilt ?? 32}
+            onChange={(e) => set({ ...settings, tilt: +e.target.value })}
+          />
+          {settings.tilt ?? 32}°
+        </label>
+      )}
       <h4>Board</h4>
       <div className="tiles">
         {["Grove", "Fjord", "Walnut", "Orchid", "Onyx", "Sand"].map((v, i) => (
@@ -138,13 +162,18 @@ export function Appearance({ settings, set, close }) {
       </div>
       <h4>Pieces</h4>
       <div className="tiles">
-        {["Sculpted", "Flat", "Classic"].map((v, i) => (
+        {(settings.three === false
+          ? ["Sculpted", "Flat", "Classic"]
+          : ["Ebony", "Ocean", "Rosewood"]
+        ).map((v, i) => (
           <button
             className={"style" + i + (settings.style === i ? " chosen" : "")}
             key={v}
             onClick={() => set({ ...settings, style: i })}
           >
-            <span>
+            <span
+              className={settings.three === false ? "" : "finish finish" + i}
+            >
               <Piece type="n" color="w" style={i} />
               <Piece type="q" color="b" style={i} />
             </span>

@@ -18,6 +18,8 @@ import {
   RotateCcw,
   ChevronDown,
   Swords,
+  Box,
+  Layers,
   Palette,
 } from "lucide-react";
 import { Piece, Board, status } from "./Board";
@@ -39,8 +41,12 @@ import { search } from "./fish";
 import "@fontsource-variable/outfit";
 import "@fontsource-variable/manrope";
 import "./style.css";
-const guestBuild = import.meta.env.MODE === "guest";
+const guestBuild =
+  import.meta.env.MODE === "guest" ||
+  location.hostname === "playverse.minty-12-shar.workers.dev";
 const liveSite = "https://playverse-arcade.corkynashi128.chatgpt.site/";
+const signIn =
+  (guestBuild ? liveSite : "/") + "signin-with-chatgpt?return_to=%2F";
 const levels = [
   "First steps",
   "Beginner",
@@ -492,9 +498,9 @@ function Account({ profile, stats, login, replay, locked, localReplay }) {
           Sign out
         </a>
       ) : (
-        <button className="primary" onClick={login}>
+        <a className="primary exit" target="_top" href={login}>
           Sign in with ChatGPT
-        </button>
+        </a>
       )}
       <h4>Finished on this device</h4>
       <Recents locked={locked} open={localReplay} />
@@ -569,8 +575,8 @@ const page = () =>
       : "play";
 function App() {
   const [tab, T] = useState(page),
-    [settings, Set] = useState(() =>
-      read("appearance", { skin: 0, style: 0, layout: 0 }),
+    [settings, setSettings] = useState(() =>
+      read("appearance", { skin: 2, style: 0, layout: 0 }),
     ),
     [modal, M] = useState(""),
     [profile, P] = useState(null),
@@ -585,9 +591,25 @@ function App() {
     [select, Q] = useState(null),
     [rev, R] = useState(0),
     [warn, W] = useState("");
+  const [seen, Seen] = useState(() => new Set(read("seen-guest", []))),
+    [syncing, Syncing] = useState(!guestBuild);
+  const [fallback, Fallback] = useState(false);
+  useEffect(() => {
+    function downgrade() {
+      Fallback(true);
+      setSettings((old) => ({ ...old, three: false }));
+    }
+    window.addEventListener("table-unavailable", downgrade);
+    return () => window.removeEventListener("table-unavailable", downgrade);
+  }, []);
+  function appearance(s) {
+    setSettings(s);
+    save("appearance", s);
+  }
   const paint = () => M("paint"),
-    rank = () => (guestBuild ? window.location.assign(liveSite) : M("rank")),
-    login = () => window.open("/signin-with-chatgpt?return_to=%2F", "_top");
+    rank = () =>
+      guestBuild ? window.location.assign(liveSite + "#rankings") : M("rank"),
+    login = signIn;
   function go(target, id = null) {
     if (locked) return;
     if (guestBuild && target === "online")
@@ -600,6 +622,22 @@ function App() {
   async function refresh(auto = false) {
     try {
       const p = await api("profile");
+      const seenKey = "seen-" + (p.member ? p.alias : "guest");
+      const consumed = new Set(read(seenKey, []));
+      const outstanding = new Set(consumed);
+      if (p.member && auto) {
+        let cursor;
+        do {
+          const batch = await api("seen", { cursor });
+          batch.keys.forEach((k) => {
+            consumed.add(k);
+            outstanding.delete(k);
+          });
+          cursor = batch.next;
+        } while (cursor);
+        save(seenKey, [...consumed]);
+      }
+      if (auto) Seen(consumed);
       P(p);
       W("");
       const local = read("stats-" + (p.member ? p.alias : "guest"), empty);
@@ -622,6 +660,10 @@ function App() {
       if (daily) merged.daily = daily;
       save("stats-" + (p.member ? p.alias : "guest"), merged);
       S(merged);
+      if (auto && location.hash === "#rankings" && !p.active) {
+        M("rank");
+        history.replaceState(null, "", "#play");
+      }
       if (auto && p.active) {
         R((v) => v + 1);
         go("online");
@@ -634,8 +676,14 @@ function App() {
           ))
       )
         await api("save", merged);
+      // Retry board history writes that were interrupted during the last session.
+      if (p.member && auto)
+        for (const puzzle of outstanding)
+          await api("save", { ...merged, puzzle });
     } catch {
       W("Sync unavailable · Retry");
+    } finally {
+      Syncing(false);
     }
   }
   useEffect(() => {
@@ -657,11 +705,17 @@ function App() {
     else if (tab === "online")
       window.location.replace(liveSite + location.hash);
   }, []);
-  function progress(value) {
+  function progress(value, puzzle) {
+    if (puzzle) {
+      const key = "seen-" + (profile?.member ? profile.alias : "guest");
+      const next = new Set([...read(key, []), ...seen, puzzle]);
+      save(key, [...next]);
+      Seen(next);
+    }
     S(value);
     save("stats-" + (profile?.member ? profile.alias : "guest"), value);
     if (profile?.member)
-      api("save", value).catch(() => W("Sync failed · Retry"));
+      api("save", { ...value, puzzle }).catch(() => W("Sync failed · Retry"));
   }
   function localReplay(next) {
     const current = read("game", start());
@@ -689,7 +743,7 @@ function App() {
             <span>
               <Piece type="n" color="b" style={1} />
             </span>
-            Playverse
+            Playverse<b>Chess</b>
           </div>
           <nav>
             {[
@@ -709,10 +763,21 @@ function App() {
             ))}
             <button onClick={rank}>
               <Trophy />
-              {guestBuild ? "Live site" : "Rankings"}
+              Rankings
             </button>
           </nav>
           <div className="tools">
+            <button
+              className="dimension"
+              title="Switch board view"
+              onClick={() => {
+                Fallback(false);
+                appearance({ ...settings, three: settings.three === false });
+              }}
+            >
+              {settings.three === false ? <Layers /> : <Box />}
+              {settings.three === false ? "2D" : "3D"}
+            </button>
             <button
               className="icon"
               aria-label="Toggle sound"
@@ -735,6 +800,11 @@ function App() {
           </div>
         </div>
       </header>
+      {fallback && (
+        <button className="warn" onClick={() => Fallback(false)}>
+          3D requires WebGL 2. Playing in 2D · Dismiss
+        </button>
+      )}
       {warn && (
         <button className="warn" onClick={() => refresh(true)}>
           {warn}
@@ -755,7 +825,11 @@ function App() {
             }}
           />
         ) : tab === "puzzles" ? (
-          <Puzzle {...common} />
+          syncing ? (
+            <aside className="panel">Loading your puzzle history…</aside>
+          ) : (
+            <Puzzle {...common} seen={seen} />
+          )
         ) : (
           <Local key={rev} initial={read("game", start())} {...common} />
         )}
@@ -775,7 +849,7 @@ function App() {
         <Appearance
           settings={settings}
           set={(x) => {
-            Set(x);
+            setSettings(x);
             save("appearance", x);
           }}
           close={() => M("")}
@@ -796,8 +870,12 @@ function App() {
                   computer wins
                 </p>
                 <Recents open={localReplay} />
-                <a className="exit" href={liveSite}>
-                  Open Playverse for accounts and ratings
+                <p>
+                  Sign in on the Playverse game server for rated games and
+                  synced practice. Your guest history stays here.
+                </p>
+                <a className="primary exit" href={signIn} target="_top">
+                  Sign in with ChatGPT
                 </a>
               </>
             ) : modal === "rank" ? (

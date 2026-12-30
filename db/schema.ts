@@ -29,6 +29,7 @@ export const matches = sqliteTable(
     fen: text().notNull(),
     moves: text().notNull(),
     positions: text().notNull(),
+    samples: text().notNull().default("[]"),
     updated: integer().notNull(),
     wc: integer().notNull(),
     bc: integer().notNull(),
@@ -43,4 +44,26 @@ export const matches = sqliteTable(
     index("white_history").on(t.white, t.updated),
     index("black_history").on(t.black, t.updated),
   ],
+);
+export const fairReview = sqliteTable(
+  "fair_review",
+  {
+    id: text().primaryKey(),
+    game: text().notNull(),
+    subject: text().notNull(),
+    mode: text().notNull(),
+    created: integer().notNull(),
+    trigger: text().notNull(),
+    evidence: text().notNull(),
+  },
+  (t) => [index("review_by_player").on(t.subject, t.created)],
+);
+export const seenPuzzles = sqliteTable(
+  "seen_puzzles",
+  {
+    id: text().primaryKey(),
+    owner: text().notNull(),
+    fingerprint: text().notNull(),
+  },
+  (t) => [index("seen_by_owner").on(t.owner)],
 );

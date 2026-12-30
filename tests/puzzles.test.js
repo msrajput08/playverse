@@ -69,3 +69,25 @@ test("generated games have legal, deterministic solutions", () => {
   }
   assert.equal(generate(7, false), generate(7, false));
 });
+import { puzzleId, unseen } from "../src/trainer.js";
+test("practice excludes solved positions, mirrors and counter changes", () => {
+  const taken = new Set();
+  for (const fen of [...one, ...two]) {
+    const id = puzzleId(fen);
+    taken.add(id);
+    assert.equal(puzzleId(transform(fen, true, true)), id);
+    assert.equal(
+      unseen(
+        [
+          fen,
+          transform(fen, false, true),
+          fen.split(" ").slice(0, 4).join(" ") + " 0 1",
+        ],
+        taken,
+      ),
+      null,
+    );
+  }
+  assert.equal(unseen(one, taken), null);
+  assert.ok(unseen([generate(17, false)], taken));
+});

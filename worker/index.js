@@ -1,3 +1,4 @@
+import { screen, assess } from "./fair.js";
 import { Chess } from "chess.js";
 const pools = { bullet: 60, blitz: 300, rapid: 600 };
 const modeFor = (value) =>
@@ -91,6 +92,21 @@ export async function handle(request, db, now = Date.now()) {
         ).n;
     return reply({ list: list.results, rank, rating: me[mode] });
   }
+  if (data.op === "seen") {
+    if (!member) return fail("Sign in to sync", 403);
+    const cursor = typeof data.cursor === "string" ? data.cursor : "";
+    const rows = (
+      await stmt(
+        "SELECT fingerprint FROM seen_puzzles WHERE owner=? AND fingerprint>? ORDER BY fingerprint LIMIT 1000",
+        uid,
+        cursor,
+      ).all()
+    ).results;
+    return reply({
+      keys: rows.map((r) => r.fingerprint),
+      next: rows.length === 1000 ? rows.at(-1).fingerprint : null,
+    });
+  }
   if (data.op === "save") {
     if (!member) return fail("Sign in to sync", 403);
     const { level, solved, wins, deep = 0, daily } = data;
@@ -136,6 +152,14 @@ export async function handle(request, db, now = Date.now()) {
         daily.list.length,
         +daily.missed,
       ).run();
+    if (typeof data.puzzle === "string" && /^[a-f0-9]{16}$/.test(data.puzzle)) {
+      await stmt(
+        "INSERT OR IGNORE INTO seen_puzzles(id,owner,fingerprint) VALUES(?,?,?)",
+        uid + "." + data.puzzle,
+        uid,
+        data.puzzle,
+      ).run();
+    }
     return reply({ ok: true });
   }
   const profile = () => ({
@@ -299,6 +323,28 @@ export async function handle(request, db, now = Date.now()) {
   ) {
     return reply({ same: true, elapsed: Math.max(0, now - g.updated) });
   }
+  if (data.op === "report") {
+    if (!member || !g.rated || !g.result)
+      return fail("Only completed rated matches can be reported.", 403);
+    const subject = color === "w" ? g.black : g.white;
+    await stmt(
+      "INSERT OR IGNORE INTO fair_review (id,game,subject,mode,created,`trigger`,evidence) VALUES(?,?,?,?,?,?,?)",
+      id + ":" + subject,
+      id,
+      subject,
+      g.mode,
+      now,
+      "opponent",
+      JSON.stringify(
+        assess(
+          JSON.parse(g.samples).filter(
+            (s) => s && s.ply % 2 === (color === "w" ? 1 : 0),
+          ),
+        ),
+      ),
+    ).run();
+    return reply({ ok: true });
+  }
   const white = await stmt(
       "SELECT alias,bullet,blitz,rapid FROM players WHERE id=?",
       g.white,
@@ -356,6 +402,19 @@ export async function handle(request, db, now = Date.now()) {
         }
         const positions = JSON.parse(g.positions),
           moves = JSON.parse(g.moves);
+        if (g.rated) {
+          const samples = JSON.parse(g.samples);
+          const sample = screen(
+            new Chess(g.fen),
+            move.lan,
+            moves.length,
+            Math.max(0, now - g.updated),
+          );
+          if (sample) {
+            samples.push(sample);
+            g.samples = JSON.stringify(samples);
+          }
+        }
         moves.push(move.lan);
         g.fen = chess.fen();
         positions.push(key(g.fen));
@@ -407,7 +466,8 @@ export async function handle(request, db, now = Date.now()) {
           : 0;
       const writes = [
         stmt(
-          "UPDATE matches SET fen=?,moves=?,positions=?,updated=?,wc=?,bc=?,version=version+1,result=?,reason=?,nonce=?,delta=?,draw=?,rated=? WHERE id=? AND version=? AND result IS NULL",
+          "UPDATE matches SET samples=?,fen=?,moves=?,positions=?,updated=?,wc=?,bc=?,version=version+1,result=?,reason=?,nonce=?,delta=?,draw=?,rated=? WHERE id=? AND version=? AND result IS NULL",
+          g.samples,
           g.fen,
           g.moves,
           g.positions,
@@ -425,6 +485,28 @@ export async function handle(request, db, now = Date.now()) {
         ),
       ];
       if (g.result) {
+        if (g.rated) {
+          for (const [parity, subject] of [g.white, g.black].entries()) {
+            const summary = assess(
+              JSON.parse(g.samples).filter((v) => v.ply % 2 === parity),
+            );
+            if (summary.flag)
+              writes.push(
+                stmt(
+                  "INSERT OR IGNORE INTO fair_review(id,game,subject,mode,created,`trigger`,evidence) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM matches WHERE id=? AND nonce=?)",
+                  id + ":" + subject,
+                  id,
+                  subject,
+                  g.mode,
+                  now,
+                  "automatic",
+                  JSON.stringify(summary),
+                  id,
+                  nonce,
+                ),
+              );
+          }
+        }
         for (const who of [g.white, g.black])
           writes.push(
             stmt(

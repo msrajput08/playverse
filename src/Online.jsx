@@ -123,6 +123,7 @@ export default function Online({
     [now, N] = useState(Date.now()),
     [flip, F] = useState(false),
     [review, V] = useState(null);
+  const [reported, Report] = useState(null);
   const [invite, I] = useState(null),
     [copied, Copy] = useState(false);
   const [incoming, Incoming] = useState(() =>
@@ -243,6 +244,7 @@ export default function Online({
       );
     return board;
   }, [m?.id, m?.moves?.length]);
+  const moveList = useMemo(() => g.history({ verbose: true }), [g]);
   if (!m)
     return (
       <>
@@ -365,7 +367,9 @@ export default function Online({
                   : "Guests welcome. Play another person using the same clock. No rating changes."}
               </p>
               {rated && !profile?.member ? (
-                <button onClick={login}>Sign in for rated chess</button>
+                <a className="exit primary" href={login} target="_top">
+                  Sign in for rated chess
+                </a>
               ) : (
                 <button
                   className="primary"
@@ -389,7 +393,8 @@ export default function Online({
                   <ShieldCheck />
                   Both players must move. Only the first three completed games
                   per opponent and clock count in 24 hours. Play without outside
-                  assistance.
+                  assistance. Move choices and clock patterns are checked for
+                  fair play.
                 </div>
               )}
               <button onClick={rank}>
@@ -402,7 +407,7 @@ export default function Online({
         </aside>
       </>
     );
-  const moves = g.history({ verbose: true }),
+  const moves = moveList,
     show =
       review === null
         ? g
@@ -485,6 +490,24 @@ export default function Online({
             >
               Play another
             </button>
+            {m.rated === 1 && (
+              <button
+                disabled={reported === m.id}
+                onClick={async () => {
+                  try {
+                    await api("report", { game: m.id });
+                    Report(m.id);
+                  } catch (err) {
+                    E(err.message);
+                  }
+                }}
+              >
+                <ShieldCheck />
+                {reported === m.id
+                  ? "Review requested"
+                  : "Report suspected assistance"}
+              </button>
+            )}
           </>
         ) : (
           <>

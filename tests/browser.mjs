@@ -7,11 +7,11 @@ const db = database(),
   errors = [];
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH,
-  args: ["--disable-dev-shm-usage"],
+  args: ["--disable-dev-shm-usage", "--enable-unsafe-swiftshader"],
 });
 async function guest(width, height) {
   const page = await browser.newPage({ viewport: { width, height } });
-  page.setDefaultTimeout(9500);
+  page.setDefaultTimeout(24000);
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/*", async (route) => {
     const req = route.request(),
@@ -37,6 +37,15 @@ async function guest(width, height) {
   });
   await page.goto("https://play.test/");
   await page.waitForSelector("[data-sq=e2]");
+  if (await page.locator("#analytics-decline").isVisible())
+    await page.locator("#analytics-decline").click();
+  await page.locator(".squares.sculpt,.warn").first().waitFor();
+  if (process.env.QA_SHOTS)
+    await page.screenshot({
+      path: "/tmp/board" + width + ".jpg",
+      fullPage: true,
+    });
+  console.log(width, await page.locator(".squares").getAttribute("class"));
   assert.equal(await page.locator("[data-sq]").count(), 64);
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
   return page;

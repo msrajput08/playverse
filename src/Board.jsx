@@ -152,6 +152,10 @@ export function Board({
   skin,
   style,
   open,
+  three = true,
+  tilt = 32,
+  hide0,
+  hide2,
   play,
   hint = "",
   last,
@@ -161,6 +165,38 @@ export function Board({
     [drag, Drag] = useState(null),
     dragStart = useRef(null),
     board = useRef();
+  const canvas = useRef(),
+    table = useRef();
+  const [ready, Ready] = useState(false),
+    [failed, Failed] = useState(false);
+  useEffect(() => {
+    if (!three) {
+      Failed(false);
+      return;
+    }
+    if (failed) return;
+    let live = true;
+    const lost = () => {
+      if (live) {
+        Ready(false);
+        Failed(true);
+        window.dispatchEvent(new Event("table-unavailable"));
+      }
+    };
+    import("./Table.js")
+      .then(({ makeTable }) => {
+        if (!live) return;
+        table.current = makeTable(canvas.current, lost);
+        Ready(true);
+      })
+      .catch(lost);
+    return () => {
+      live = false;
+      table.current?.dispose();
+      table.current = null;
+      Ready(false);
+    };
+  }, [three, failed]);
   const [focus, Focus] = useState(52);
   const turn = game.turn(),
     squares = game.board().flat(),
@@ -172,6 +208,28 @@ export function Board({
     dragStart.current = null;
   }, [game.fen(), flip, open]);
 
+  const dimensional = three && ready && !failed;
+  const cos = Math.cos((tilt * Math.PI) / 180);
+  useEffect(() => {
+    if (dimensional)
+      table.current?.update({
+        board: board.current,
+        skin,
+        style,
+        flip,
+        selected,
+        hint,
+        squares,
+        drag,
+        last,
+        turn,
+        check: game.inCheck(),
+        angle: tilt,
+        hide0,
+        hide2,
+        fen: game.fen(),
+      });
+  });
   function tap(to, from = selected) {
     if (!open || promo) return;
     const p = game.get(to);
@@ -196,14 +254,26 @@ export function Board({
       .elementFromPoint(e.clientX, e.clientY)
       ?.closest("[data-sq]");
     if (!node) return;
-    const target = node.dataset.sq;
+    const target =
+      d.tapped && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5
+        ? d.from
+        : node.dataset.sq;
     if (target !== d.from && d.piece) tap(target, d.from);
     else if (target === d.from) tap(target);
   }
   return (
     <div
       ref={board}
-      className={"squares skin" + skin}
+      className={"squares skin" + skin + (dimensional ? " sculpt" : "")}
+      style={
+        dimensional
+          ? {
+              aspectRatio: 1 / cos,
+              "--up": 10.75 / cos + "%",
+              "--extra": 17.75 / cos + "%",
+            }
+          : undefined
+      }
       onPointerUp={drop}
       onPointerCancel={() => {
         dragStart.current = null;
@@ -222,6 +292,9 @@ export function Board({
         }
       }}
     >
+      {three && !failed && (
+        <canvas ref={canvas} aria-hidden="true" className="studio" />
+      )}
       {squares.map((_, j) => {
         const i = flip ? 63 - j : j,
           sq = square(i),
@@ -270,9 +343,18 @@ export function Board({
             onPointerDown={(e) => {
               if (!open || !e.isPrimary || e.button !== 0) return;
               board.current.setPointerCapture(e.pointerId);
+              const picked = dimensional
+                ? table.current?.hit(e.clientX, e.clientY)
+                : null;
+              const from =
+                picked && (!p || game.get(picked)?.color === turn) && !selected
+                  ? picked
+                  : sq;
+              const held = game.get(from);
               dragStart.current = {
-                from: sq,
-                piece: p?.color === turn ? p : null,
+                tapped: from !== sq,
+                from,
+                piece: held?.color === turn ? held : null,
                 x: e.clientX,
                 y: e.clientY,
               };
@@ -308,7 +390,7 @@ export function Board({
           </button>
         );
       })}
-      {drag && (
+      {drag && !dimensional && (
         <div
           className="lift"
           style={{ left: drag.x, top: drag.y, width: drag.size }}

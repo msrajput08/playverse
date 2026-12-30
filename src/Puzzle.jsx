@@ -3,51 +3,104 @@ import { Chess } from "chess.js";
 import { Board } from "./Board";
 import { Seat, Controls, day, textSide } from "./ui";
 import { force } from "./generate";
-import { puzzles, ladder, transform } from "./trainer";
+import { puzzles, ladder, transform, puzzleId, unseen } from "./trainer";
+import originals from "./puzzles.json";
 import deep from "./deep.json";
 import { save, read, sound } from "./tools";
 import { Share2, Check, Lightbulb, ArrowRight } from "lucide-react";
-// Generate the next position off the UI thread. On slower devices the
-// fallback remains available immediately. Never swap the board mid-solve.
-function usePosition(which, level, today, count) {
-  const two = which === "deep";
-  const cacheKey = "board-" + which + "-" + level;
-  const fen = useMemo(() => {
-    if (which === "daily")
-      return puzzles(Number(today.replaceAll("-", "")))[Math.min(4, count)];
-    const base = two
-      ? transform(
-          deep[(level - 1) % deep.length],
-          Boolean(Math.floor((level - 1) / deep.length) % 2),
-          Boolean(Math.floor((level - 1) / (deep.length * 2)) % 2),
-        )
-      : ladder(level);
-    return read(cacheKey, base);
-  }, [cacheKey, today, count]);
+// Use a fresh solution when the prefetch is late, never a previously solved
+// board. Keep a position stable during a solve, including a wrong move.
+function usePosition(which, level, today, count, history, scope) {
+  const two = which === "deep",
+    daily = which === "daily";
+  const index = daily
+    ? Number(today.replaceAll("-", "")) * 5 + Math.min(4, count)
+    : level;
+  const slot = (n) =>
+    "board-" + which + "-" + n + (scope === "guest" ? "" : "-" + scope);
+  const key = slot(index);
+  const [job, Job] = useState(null),
+    [retry, Retry] = useState(0);
+  const current = useMemo(() => {
+    const cached = read(key, null);
+    if (daily && count === 5) return cached || puzzles(index)[4];
+    const base = daily
+      ? puzzles(Math.floor(index / 5))[Math.min(4, count)]
+      : two
+        ? transform(
+            deep[(level - 1) % deep.length],
+            Boolean(Math.floor((level - 1) / deep.length) % 2),
+            Boolean(Math.floor((level - 1) / (deep.length * 2)) % 2),
+          )
+        : ladder(level);
+    return (
+      unseen([cached, base], history) || unseen(two ? deep : originals, history)
+    );
+  }, [key, count === 5]);
+  const fen = current || (job?.key === key ? job.fen : null);
   useEffect(() => {
-    if (which === "daily") return;
-    const nextKey = "board-" + which + "-" + (level + 1);
-    save(cacheKey, fen);
-    if (read(nextKey, null)) return;
-    let worker;
+    if (count === 5 && daily) return;
+    if (fen) save(key, fen);
+    if (fen && daily) return;
+    const target = fen ? index + 1 : index,
+      targetKey = slot(target);
+    const taken = new Set(history);
+    if (fen) taken.add(puzzleId(fen));
+    if (fen && unseen([read(targetKey, null)], taken)) return;
+    let worker,
+      seed = target + retry * 74077,
+      aborted = false;
+    const advance = () => worker.postMessage({ level: seed++, two });
+    function fail() {
+      worker?.terminate();
+      if (!fen && !aborted) Job({ key, error: true });
+    }
     try {
       worker = new Worker(new URL("./generator.worker.js", import.meta.url), {
         type: "module",
       });
       worker.onmessage = ({ data }) => {
-        if (data && data !== fen) save(nextKey, data);
+        if (aborted) return;
+        if (!data || taken.has(puzzleId(data))) {
+          advance();
+          return;
+        }
+        save(targetKey, data);
         worker.terminate();
+        if (!fen) Job({ key, fen: data });
       };
-      worker.postMessage({ level: level + 1, two });
-    } catch {}
+      worker.onerror = fail;
+      advance();
+    } catch {
+      fail();
+    }
+    return () => {
+      aborted = true;
+      worker?.terminate();
+    };
+  }, [key, fen, retry]);
+  useEffect(() => {
     try {
-      localStorage.removeItem("pv2-board-" + which + "-" + (level - 2));
+      localStorage.removeItem("pv2-" + slot(index - 2));
     } catch {}
-    return () => worker?.terminate();
-  }, [cacheKey, fen]);
-  return fen;
+  }, [key]);
+  return {
+    fen,
+    failed: job?.key === key && job.error,
+    retry: () => {
+      Job(null);
+      Retry(retry + 1);
+    },
+  };
 }
-export default function Puzzle({ settings, paint, stats, progress }) {
+export default function Puzzle({
+  settings,
+  paint,
+  stats,
+  progress,
+  profile,
+  seen,
+}) {
   const [today, DateKey] = useState(day);
   useEffect(() => {
     const t = setInterval(() => DateKey(day()), 15000);
@@ -69,7 +122,14 @@ export default function Puzzle({ settings, paint, stats, progress }) {
     score = daily.list.filter(Boolean).length,
     completed = which === "daily" && count === 5;
   const level = which === "deep" ? deepIndex + 1 : stats.level;
-  const fen = usePosition(which, level, today, count);
+  const { fen, failed, retry } = usePosition(
+    which,
+    level,
+    today,
+    count,
+    seen,
+    profile?.member ? profile.alias : "guest",
+  );
   function next(clean) {
     const updated = {
       ...stats,
@@ -83,7 +143,7 @@ export default function Puzzle({ settings, paint, stats, progress }) {
         list: [...daily.list, clean && !daily.missed],
         missed: false,
       };
-    progress(updated);
+    progress(updated, puzzleId(fen));
   }
   const [copied, C] = useState(false),
     [copyText, CopyText] = useState("");
@@ -95,7 +155,7 @@ export default function Puzzle({ settings, paint, stats, progress }) {
       daily.list.map((x) => (x ? "🟩" : "🟨")).join("") +
       "  " +
       score +
-      "/5 first tries\nCan you beat my board? " +
+      "/5 first tries\nCan you match my score? " +
       location.origin +
       "/#daily";
     if (navigator.share) navigator.share({ text }).catch(() => CopyText(text));
@@ -106,6 +166,20 @@ export default function Puzzle({ settings, paint, stats, progress }) {
         .catch(() => CopyText(text));
     else CopyText(text);
   }
+  if (!fen)
+    return (
+      <aside className="panel">
+        <h2>
+          {failed
+            ? "Puzzle generation interrupted"
+            : "Preparing a fresh puzzle…"}
+        </h2>
+        {failed && <button onClick={retry}>Try again</button>}
+        <button onClick={() => W(which === "deep" ? "ladder" : "deep")}>
+          Switch puzzle type
+        </button>
+      </aside>
+    );
   return (
     <Round
       key={which + fen + count + level}
