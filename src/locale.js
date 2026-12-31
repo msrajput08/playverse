@@ -1,3 +1,4 @@
+import { activity } from "./metrics";
 import { rows, route, origin, pathFor, codes, entry } from "./catalog.js";
 export const { lang, index: pageIndex } = route(location.pathname);
 const translations = rows(`
@@ -130,7 +131,13 @@ export const shareBase =
     : origin;
 
 // No account identifiers, game codes, scores or messages are included.
-export function track(event) {
+export function track(event, mode) {
+  const kind = event.endsWith("_started")
+    ? "start"
+    : event.endsWith("_complete")
+      ? "finish"
+      : null;
+  if (kind && mode) activity(kind, mode);
   if (document.getElementById("playverse-gtm"))
     window.dataLayer?.push({ event, language: lang });
 }

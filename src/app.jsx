@@ -1,3 +1,4 @@
+import { initMetrics } from "./metrics";
 import { track } from "./locale";
 import Race from "./Race";
 import { languages, guide, pathFor } from "./catalog";
@@ -166,6 +167,8 @@ function Local({
         "Result",
         g.isCheckmate() ? (g.turn() === "w" ? "0-1" : "1-0") : "1/2-1/2",
       );
+      if (!state.fen && !state.archived)
+        track("game_complete", bot ? "computer" : "local");
       storeFinished(state, g, result);
     }
     set({ ...state, pgn: g.pgn(), started: true });
@@ -196,7 +199,7 @@ function Local({
     C(source.side);
   }
   function launch() {
-    track("game_started");
+    track("game_started", computer ? "computer" : "local");
     const fresh = start(computer, strength, computer ? color : "w");
     window.scrollTo({ top: 0, behavior: "smooth" });
     set({ ...fresh, started: true });
@@ -365,6 +368,7 @@ function Local({
                 return;
               }
               const fresh = start(computer, strength, "w");
+              track("game_started", computer ? "computer" : "local");
               fresh.flip = flip;
               g.move(m);
               sound();
@@ -752,6 +756,7 @@ function App() {
     return () => window.removeEventListener("hashchange", navigate);
   }, [locked]);
   useEffect(() => {
+    initMetrics();
     if (!guestBuild) refresh(true);
     else if (tab === "online")
       window.location.replace(

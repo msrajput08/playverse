@@ -1,4 +1,10 @@
-import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
+import {
+  sqliteTable,
+  text,
+  integer,
+  index,
+  primaryKey,
+} from "drizzle-orm/sqlite-core";
 export const players = sqliteTable(
   "players",
   {
@@ -31,6 +37,7 @@ export const matches = sqliteTable(
     positions: text().notNull(),
     samples: text().notNull().default("[]"),
     chat: text().notNull().default("[]"),
+    started: integer(),
     updated: integer().notNull(),
     wc: integer().notNull(),
     bc: integer().notNull(),
@@ -42,6 +49,8 @@ export const matches = sqliteTable(
     draw: text(),
   },
   (t) => [
+    index("match_starts").on(t.started),
+    index("match_updates").on(t.updated),
     index("white_history").on(t.white, t.updated),
     index("black_history").on(t.black, t.updated),
   ],
@@ -76,4 +85,20 @@ export const chatReports = sqliteTable("chat_reports", {
   reporter: text().notNull(),
   created: integer().notNull(),
   message: text().notNull(),
+});
+
+export const counters = sqliteTable(
+  "counters",
+  {
+    day: text().notNull(),
+    metric: text().notNull(),
+    segment: text().notNull(),
+    total: integer().notNull(),
+    ms: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.metric, t.segment] })],
+);
+export const preferences = sqliteTable("preferences", {
+  name: text().primaryKey(),
+  enabled: integer().notNull(),
 });

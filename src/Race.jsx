@@ -72,7 +72,7 @@ export default function Race({ settings, paint }) {
         10,
         Math.round((performance.now() - start) / 10) * 10,
       );
-      track("challenge_complete");
+      track("challenge_complete", "challenge");
       End(elapsed);
       save("race-streak", nextStreak(read("race-streak", null), day()));
     }
@@ -142,7 +142,13 @@ export default function Race({ settings, paint }) {
           {invalid ? (
             <button onClick={() => reset(true)}>{t("New challenge")}</button>
           ) : (
-            <button className="primary" onClick={() => S(performance.now())}>
+            <button
+              className="primary"
+              onClick={() => {
+                track("challenge_started", "challenge");
+                S(performance.now());
+              }}
+            >
               {t("Start challenge")} <ArrowRight />
             </button>
           )}

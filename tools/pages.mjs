@@ -81,3 +81,14 @@ const sitemap =
   "\n</urlset>\n";
 writeFileSync(dir + "/sitemap.xml", sitemap);
 console.log("Generated", urls.length, "localized game pages");
+
+import { existsSync } from "node:fs";
+import { service } from "../worker/metrics.js";
+if (!existsSync(".openai/hosting.json")) {
+  const admin = dir + "/admin/analytics";
+  mkdirSync(admin, { recursive: true });
+  writeFileSync(
+    admin + "/index.html",
+    `<!doctype html><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Playverse · Owner</title><script>location.replace("${service}/admin/analytics")</script><a href="${service}/admin/analytics">Owner dashboard</a>`,
+  );
+}

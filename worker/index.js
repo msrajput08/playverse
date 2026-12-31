@@ -1,3 +1,4 @@
+import { admin, events, record } from "./metrics.js";
 import { route, pathFor } from "../src/catalog.js";
 import { publicGuest } from "./guest.js";
 import { screen, assess } from "./fair.js";
@@ -206,14 +207,15 @@ export async function handle(request, db, now = Date.now()) {
       white = parseInt(gid[0], 16) % 2 === 0;
     await db.batch([
       stmt(
-        `INSERT INTO matches(id,white,black,mode,rated,fen,moves,positions,updated,wc,bc,version)
-      SELECT ?,${white ? "a.id,b.id" : "b.id,a.id"},?,0,?,'[]',?,?,?,?,0
+        `INSERT INTO matches(id,white,black,mode,rated,fen,moves,positions,started,updated,wc,bc,version)
+      SELECT ?,${white ? "a.id,b.id" : "b.id,a.id"},?,0,?,'[]',?,?,?,?,?,0
       FROM players a JOIN players b ON a.id!=b.id
       WHERE a.id=? AND a.active IS NULL AND b.active IS NULL AND b.queue=? AND b.ping>? LIMIT 1`,
         gid,
         clock,
         fen,
         JSON.stringify([key(fen)]),
+        now,
         now,
         ms,
         ms,
@@ -272,8 +274,8 @@ export async function handle(request, db, now = Date.now()) {
       await db.batch([
         stmt("UPDATE players SET ping=? WHERE id=? AND queue=?", now, uid, q),
         stmt(
-          `INSERT INTO matches(id,white,black,mode,rated,fen,moves,positions,updated,wc,bc,version)
- SELECT ?,${white ? "a.id,b.id" : "b.id,a.id"},?,?,?,'[]',?,?,?,?,0
+          `INSERT INTO matches(id,white,black,mode,rated,fen,moves,positions,started,updated,wc,bc,version)
+ SELECT ?,${white ? "a.id,b.id" : "b.id,a.id"},?,?,?,'[]',?,?,?,?,?,0
  FROM players a JOIN players b ON a.queue=b.queue AND a.id!=b.id
  WHERE a.id=? AND a.queue=? AND a.active IS NULL AND b.active IS NULL AND b.ping>?
  ORDER BY abs(a.${clock}-b.${clock}),b.ping LIMIT 1`,
@@ -282,6 +284,7 @@ export async function handle(request, db, now = Date.now()) {
           +q.endsWith(":rated"),
           fen,
           JSON.stringify([key(fen)]),
+          now,
           now,
           ms,
           ms,
@@ -609,35 +612,68 @@ export async function handle(request, db, now = Date.now()) {
   });
 }
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const u = new URL(request.url);
-    if (u.pathname === "/api/guest")
-      return publicGuest(request, env.DB, handle);
-    if (u.pathname === "/api/play") {
-      try {
-        return await handle(request, env.DB);
-      } catch {
-        return json({ error: "Service unavailable. Please retry." }, 503);
-      }
+    const path = u.pathname.replace(/\/$/, "");
+    if (path === "/admin/analytics" || path === "/api/admin/analytics")
+      return admin(request, env, () => DASHBOARD).catch(
+        () =>
+          new Response("Unavailable", {
+            status: 503,
+            headers: { "Cache-Control": "no-store" },
+          }),
+      );
+    if (path === "/api/events") return events(request, env.DB);
+    const api = path === "/api/play" || path === "/api/guest";
+    const page =
+      request.method === "GET" &&
+      (path === "" ||
+        path === "/index.html" ||
+        path === "/embed" ||
+        (route(u.pathname).index >= 0 &&
+          u.pathname ===
+            pathFor(route(u.pathname).lang, route(u.pathname).index)));
+    const start = Date.now();
+    let res;
+    try {
+      res = api
+        ? await (path === "/api/play"
+            ? handle(request, env.DB)
+            : publicGuest(request, env.DB, handle))
+        : await serve(request, env, u);
+    } catch {
+      res = json({ error: "Service unavailable. Please retry." }, 503);
     }
-    if (u.pathname === "/" || u.pathname === "/index.html")
-      return new Response(HOME, {
-        headers: {
-          "content-type": "text/html;charset=utf-8",
-          "cache-control": "no-cache",
-        },
-      });
-    const { index, lang } = route(u.pathname);
-    if (index >= 0 && u.pathname === pathFor(lang, index) && env.ASSETS) {
-      u.pathname += "index.html";
-      const response = await env.ASSETS.fetch(new Request(u, request));
-      if (response.ok) return response;
-      return new Response(HOME, {
-        headers: { "Content-Type": "text/html;charset=utf-8" },
-      });
-    }
-    return env.ASSETS
-      ? env.ASSETS.fetch(request)
-      : new Response("Not found", { status: 404 });
+    if (ctx?.waitUntil && (page || (api && request.method === "POST")))
+      ctx.waitUntil(
+        record(
+          env.DB,
+          page ? "page" : path.slice(5),
+          res.status,
+          Date.now() - start,
+        ).catch(() => {}),
+      );
+    return res;
   },
 };
+async function serve(request, env, u) {
+  if (u.pathname === "/" || u.pathname === "/index.html")
+    return new Response(HOME, {
+      headers: {
+        "content-type": "text/html;charset=utf-8",
+        "cache-control": "no-cache",
+      },
+    });
+  const { index, lang } = route(u.pathname);
+  if (index >= 0 && u.pathname === pathFor(lang, index) && env.ASSETS) {
+    u.pathname += "index.html";
+    const response = await env.ASSETS.fetch(new Request(u, request));
+    if (response.ok) return response;
+    return new Response(HOME, {
+      headers: { "Content-Type": "text/html;charset=utf-8" },
+    });
+  }
+  return env.ASSETS
+    ? env.ASSETS.fetch(request)
+    : new Response("Not found", { status: 404 });
+}

@@ -133,8 +133,11 @@ export default function Puzzle({
     seen,
     profile?.member ? profile.alias : "guest",
   );
+  useEffect(() => {
+    if (fen && !completed) track("puzzle_started", which);
+  }, [which, fen, completed]);
   function next(clean) {
-    track("puzzle_complete");
+    track("puzzle_complete", which);
     const updated = {
       ...stats,
       deep: deepIndex + Number(which === "deep"),
