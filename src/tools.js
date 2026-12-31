@@ -43,14 +43,23 @@ export function sound(kind = "move") {
     !window.AudioContext
   )
     return;
+  try {
+    playEffect(kind);
+  } catch {
+    // A restricted audio context must never interrupt committing a move.
+  }
+}
+function playEffect(kind) {
   ctx ??= new AudioContext();
-  if (ctx.state === "suspended") ctx.resume();
-  let end = kind === "capture" ? 0.17 : 0.085,
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});
+  let end = kind === "mate" ? 0.38 : kind === "capture" ? 0.17 : 0.085,
     t = ctx.currentTime;
   const osc = ctx.createOscillator(),
     gain = ctx.createGain();
   osc.frequency.setValueAtTime(
-    { move: 340, capture: 240, click: 720, deal: 490, hit: 120 }[kind] || 420,
+    { mate: 880, move: 340, capture: 240, click: 720, deal: 490, hit: 120 }[
+      kind
+    ] || 420,
     t,
   );
   osc.frequency.exponentialRampToValueAtTime(65, t + end);

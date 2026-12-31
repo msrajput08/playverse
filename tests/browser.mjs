@@ -32,7 +32,7 @@ async function guest(width, height) {
       });
     }
     return route.fulfill({
-      path: "dist/client" + (path.endsWith("/") ? path+"index.html" : path),
+      path: "dist/client" + (path.endsWith("/") ? path + "index.html" : path),
     });
   });
   await page.goto("https://play.test/");
@@ -90,7 +90,7 @@ try {
   await move(w, "e2", "e4");
   await black.getByRole("heading", { name: "Your move" }).waitFor();
   await move(black, "c7", "c5");
-  await w.locator("[data-sq=c5] svg").waitFor();
+  await w.locator('[data-sq=c5][aria-label="c5 black Pawn"]').waitFor();
   await click(w, "Offer draw");
   await click(black, "Accept draw");
   await w.getByRole("heading", { name: "Draw" }).waitFor();
@@ -124,6 +124,11 @@ try {
   for (const m of ["f2f3", "e7e5", "g2g4", "d8h4"])
     await move(w, m.slice(0, 2), m.slice(2));
   await w.getByText("Black wins by checkmate").waitFor();
+  await w.locator(".finish").getByText("Checkmate", { exact: true }).waitFor();
+  assert.match(await w.locator(".finish").innerText(), /Black wins/);
+  assert.equal(await w.locator(".mated").getAttribute("data-sq"), "e1");
+  await click(w, "View board");
+  assert.equal(await w.locator(".finish").count(), 0);
   await click(w, "Analyze game");
   await w.getByText(/Turning point/).waitFor();
   await w.locator(".turning").click();

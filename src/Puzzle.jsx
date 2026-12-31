@@ -140,6 +140,7 @@ export default function Puzzle({
     if (fen && !completed) track("puzzle_started", which);
   }, [which, fen, completed]);
   function next(clean) {
+    window.pvPlatform?.betweenRounds?.();
     const updated = {
       ...stats,
       deep: deepIndex + Number(which === "deep"),
@@ -352,7 +353,7 @@ export function Round({
         track("puzzle_complete", which);
         V(true);
         M(t("Checkmate!"));
-        sound("capture");
+        sound("mate");
         return;
       }
       g.undo();
@@ -416,6 +417,14 @@ export function Round({
           game={g}
           flip={flipped}
           {...settings}
+          outcome={
+            win &&
+            !completed && {
+              winner: g.turn() === "w" ? "b" : "w",
+              label: t("Next puzzle"),
+              again: () => next(clean),
+            }
+          }
           open={!win && !completed}
           play={play}
           hint={hint}

@@ -25,7 +25,21 @@ function reset() {
 export function search(fen, skill, ms, reply) {
   const job = { fen, skill, ms, reply };
   next = job;
-  if (!worker) {
+  warmEngine();
+  pump();
+  const timer = setTimeout(() => {
+    if (active === job || next === job) reset();
+  }, 18000);
+  return () => {
+    clearTimeout(timer);
+    job.stale = true;
+    if (next === job) next = null;
+    if (active === job) worker?.postMessage("stop");
+  };
+}
+export function warmEngine() {
+  if (worker) return;
+  try {
     worker = new Worker(import.meta.env.BASE_URL + "engine/fish.js");
     worker.onerror = reset;
     worker.onmessage = ({ data }) => {
@@ -49,15 +63,7 @@ export function search(fen, skill, ms, reply) {
       }
     };
     worker.postMessage("uci");
+  } catch {
+    reset();
   }
-  pump();
-  const timer = setTimeout(() => {
-    if (active === job || next === job) reset();
-  }, 18000);
-  return () => {
-    clearTimeout(timer);
-    job.stale = true;
-    if (next === job) next = null;
-    if (active === job) worker?.postMessage("stop");
-  };
 }

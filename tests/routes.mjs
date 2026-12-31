@@ -129,16 +129,81 @@ try {
   assert.ok(invite.startsWith(origin + "/chess-with-friends/#invite="));
   await b.goto(invite);
   await click(b, "Join game");
-  for (const p of [a, b]) await p.locator("summary").click();
+  await a.locator(".chat summary").click();
   await a.locator(".chat input").fill("Good luck 👋");
   await click(a, "Send");
+  await b.locator(".unread").waitFor();
+  assert.equal(await b.locator(".unread").textContent(), "1");
+  await b.locator(".chat summary").click();
+  await b.locator(".unread").waitFor({ state: "hidden" });
   await b.getByText("Good luck 👋").waitFor();
+  await b.locator(".chat input").fill("my draft");
+  await click(b, "Nice move!");
+  await a.locator(".chatlog").getByText("Nice move!").waitFor();
+  assert.equal(await b.locator(".chat input").inputValue(), "my draft");
+  assert.equal(
+    await a.evaluate(() => document.body.scrollWidth <= innerWidth),
+    true,
+  );
+  await a.locator(".chat").screenshot({ path: "/tmp/chatmobile.png" });
   await b.screenshot({ path: "/tmp/chat.jpg", fullPage: true });
   await click(b, "Report");
   await b.getByText("Reported", { exact: true }).waitFor();
   assert.ok(!(await b.locator(".chat input").count()));
   await click(b, "Unmute");
   await b.getByText("Good luck 👋").waitFor();
+  // Delay the move response. The user should see their piece immediately,
+  // but a rejected request must restore the authoritative board.
+  const [white, black] =
+    (await a.locator("h2").textContent()) === "Your move" ? [a, b] : [b, a];
+  async function move(p, lan) {
+    await p.getByRole("heading", { name: "Your move", exact: true }).waitFor();
+    for (const sq of [lan.slice(0, 2), lan.slice(2)])
+      await p.locator("[data-sq=" + sq + "]").click();
+  }
+  let release;
+  const rejected = new Promise((resolve) => (release = resolve));
+  const rejectOnce = async (route) => {
+    if (route.request().postDataJSON()?.op !== "move") return route.fallback();
+    await rejected;
+    return route.fulfill({ status: 409, json: { error: "Position changed" } });
+  };
+  await white.route("**/api/guest", rejectOnce);
+  await move(white, "f2f3");
+  await white.locator('[aria-label="f3 white Pawn"]').waitFor();
+  assert.equal(await white.locator(".finish").count(), 0);
+  release();
+  await white.locator('[aria-label="f2 white Pawn"]').waitFor();
+  await white.unroute("**/api/guest", rejectOnce);
+  for (const [i, lan] of ["f2f3", "e7e5", "g2g4", "d8h4"].entries())
+    await move(i % 2 ? black : white, lan);
+  for (const p of [white, black]) {
+    await p
+      .locator(".finish")
+      .getByText("Checkmate", { exact: true })
+      .waitFor();
+    assert.match(
+      await p.locator(".finish").innerText(),
+      p === white ? /You lost/ : /You won/,
+    );
+    assert.equal(await p.locator(".chat input").count(), 0);
+    await p
+      .locator(".boardStage")
+      .screenshot({
+        path: p === a ? "/tmp/mate-phone.png" : "/tmp/mate-large.png",
+      });
+  }
+  await click(white, "Play again");
+  await white.getByRole("button", { name: "Find opponent" }).waitFor();
+  console.log("Move preview, rollback and both checkmate results passed");
+  await a.goto(origin + "/embed/?mode=local&lang=hi");
+  for (const sq of ["f2", "f3", "e7", "e5", "g2", "g4", "d8", "h4"])
+    await a.locator("[data-sq=" + sq + "]").click();
+  await a.locator(".finish").getByText("शह और मात", { exact: true }).waitFor();
+  await a.locator(".boardStage").screenshot({ path: "/tmp/hindi-mate.png" });
+  await a.locator(".again").click();
+  assert.equal(await a.locator(".finish").count(), 0);
+  assert.equal(await a.locator('[aria-label="f2 white Pawn"]').count(), 1);
   assert.deepEqual(errors, []);
   console.log("Passed guest matchmaking, typed messages, mute and report");
 } finally {

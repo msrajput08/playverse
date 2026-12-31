@@ -24,7 +24,7 @@ function shape(type) {
     add(
       new T.LatheGeometry(
         profile.map(([r, h]) => new T.Vector2(r, h)),
-        40,
+        30,
       ),
       0,
       0,
@@ -36,7 +36,7 @@ function shape(type) {
     add(new T.SphereGeometry(r, 20, 14), x, y, z, m);
   }
   function ring(r, y, t = 0.011, m = 1) {
-    add(new T.TorusGeometry(r, t, 8, 40).rotateX(PI / 2), 0, y, 0, m);
+    add(new T.TorusGeometry(r, t, 6, 30).rotateX(PI / 2), 0, y, 0, m);
   }
   turn([
     [0, 0],
@@ -307,7 +307,7 @@ export function makeTable(el, lost) {
     latest;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio * 1.3, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio * 1.15, 1.5));
   const mats = [],
     maps = [],
     geos = [];
@@ -401,7 +401,7 @@ export function makeTable(el, lost) {
   const key = new T.DirectionalLight(0xffebc7, 1.77);
   key.position.set(-4, 9, 3);
   key.castShadow = true;
-  key.shadow.mapSize.set(1536, 1536);
+  key.shadow.mapSize.set(1024, 1024);
   Object.assign(key.shadow.camera, {
     left: -6.5,
     right: 6.5,
@@ -583,7 +583,7 @@ export function makeTable(el, lost) {
             z,
             start: [x0, z0],
           } = moving,
-          f = Math.min(1, (t - start) / 240),
+          f = Math.min(1, Math.max(0, t - start) / 110),
           v = f * f * (3 - 2 * f);
         mesh.position.set(
           x0 + (x - x0) * v,

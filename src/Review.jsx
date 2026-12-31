@@ -6,11 +6,11 @@ import { search } from "./fish";
 
 // Scores from UCI are relative to the side on move. Keep all chart samples
 // relative to White so losses across alternating turns are comparable.
-export function Review({ game, setReview, review, side }) {
+export function Review({ history, game, setReview, review, side }) {
   const [run, Run] = useState(0),
     [points, Points] = useState([]),
     [error, ErrorMessage] = useState(false);
-  const moves = game.history({ verbose: true }),
+  const moves = history || game.history({ verbose: true }),
     n = moves.length,
     fen = game.fen();
   useEffect(() => {

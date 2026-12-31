@@ -8,6 +8,7 @@ const limit = (work, ms = 9000) =>
     ),
   ]);
 const held = new Set();
+let pendingBreak = false;
 let pausedAt = 0,
   lost = 0,
   playing = false,
@@ -27,7 +28,12 @@ const adapter = (window.pvPlatform = {
         mode,
       )
     )
-      safe(() => adapter.ad?.());
+      pendingBreak = true;
+  },
+  betweenRounds() {
+    if (!pendingBreak) return;
+    pendingBreak = false;
+    safe(() => adapter.ad?.());
   },
   ready() {
     if (ready) return;

@@ -219,8 +219,17 @@ export function Appearance({ settings, set, close }) {
     </Frame>
   );
 }
-export function History({ game, review, setReview, fork, finished, side }) {
-  const moves = game.history(),
+export function History({
+  game,
+  history,
+  pgn,
+  review,
+  setReview,
+  fork,
+  finished,
+  side,
+}) {
+  const moves = history ? history.map((m) => m.san) : game.history(),
     n = moves.length,
     where = review ?? n,
     scroll = useRef();
@@ -247,7 +256,7 @@ export function History({ game, review, setReview, fork, finished, side }) {
           title="Download game"
           href={
             "data:application/x-chess-pgn;charset=utf-8," +
-            encodeURIComponent(game.pgn())
+            encodeURIComponent(pgn || game.pgn())
           }
           download="playverse.pgn"
         >
@@ -299,7 +308,7 @@ export function History({ game, review, setReview, fork, finished, side }) {
           ),
         )}
       </div>
-      {finished && <Review {...{ game, review, setReview, side }} />}
+      {finished && <Review {...{ history, game, review, setReview, side }} />}
       {review !== null && (
         <div className="row">
           <button onClick={() => go(n)}>

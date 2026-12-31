@@ -75,10 +75,11 @@ export default function Race({ settings, paint }) {
       End(elapsed);
       save("race-streak", nextStreak(read("race-streak", null), day()));
     }
-    sound("capture");
+    sound("mate");
     L((a) => [...a, clean]);
   }
   function reset(fresh) {
+    window.pvPlatform?.betweenRounds?.();
     if (fresh) {
       K(seed());
       setTarget(null);

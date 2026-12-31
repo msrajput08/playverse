@@ -1,3 +1,4 @@
+import { replies } from "../src/chatState.js";
 import { admin, events, record } from "./metrics.js";
 import { route, pathFor } from "../src/catalog.js";
 import { publicGuest } from "./guest.js";
@@ -365,7 +366,7 @@ export async function handle(request, db, now = Date.now()) {
       return fail("Please slow down", 429);
     const updated = [
       ...chat.slice(-19),
-      { color, time: now, id: crypto.randomUUID(), text },
+      { color, time: now, id: crypto.randomUUID(), text, ...(data.quick === true && replies.includes(text) ? { quick: true } : {}) },
     ];
     const saved = await stmt(
       "UPDATE matches SET chat=? WHERE id=? AND chat=? AND result IS NULL RETURNING id",

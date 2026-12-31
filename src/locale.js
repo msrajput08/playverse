@@ -46,6 +46,16 @@ To move|Turno|चाल|A jogar|Am Zug|Au trait|Giliran|الدور
 to move|al turno|की चाल|a jogar|am Zug|au trait|melangkah|يلعب
 Thinking…|Pensando…|सोच रहा है…|Pensando…|Denkt nach…|Réflexion…|Berpikir…|يفكر…
 Check|Jaque|शह|Xeque|Schach|Échec|Skak|كش
+White wins|Ganan las blancas|सफ़ेद जीता|Brancas vencem|Weiß gewinnt|Les blancs gagnent|Putih menang|فاز الأبيض
+Black wins|Ganan las negras|काला जीता|Pretas vencem|Schwarz gewinnt|Les noirs gagnent|Hitam menang|فاز الأسود
+Next puzzle|Siguiente problema|अगली पहेली|Próximo problema|Nächste Aufgabe|Problème suivant|Teka-teki berikutnya|اللغز التالي
+View board|Ver tablero|बोर्ड देखें|Ver tabuleiro|Brett anzeigen|Voir l’échiquier|Lihat papan|عرض الرقعة
+Play again|Jugar de nuevo|फिर खेलें|Jogar de novo|Noch mal spielen|Rejouer|Main lagi|العب مجددًا
+Good luck!|¡Buena suerte!|शुभकामनाएँ!|Boa sorte!|Viel Glück!|Bonne chance !|Semoga berhasil!|بالتوفيق!
+Nice move!|¡Buena jugada!|बढ़िया चाल!|Boa jogada!|Guter Zug!|Bien joué !|Langkah bagus!|نقلة رائعة!
+Good game!|¡Buena partida!|बढ़िया खेल!|Bom jogo!|Gute Partie!|Belle partie !|Permainan bagus!|مباراة رائعة!
+New messages|Mensajes nuevos|नए संदेश|Novas mensagens|Neue Nachrichten|Nouveaux messages|Pesan baru|رسائل جديدة
+Message|Mensaje|संदेश|Mensagem|Nachricht|Message|Pesan|رسالة
 Checkmate!|¡Jaque mate!|शह और मात!|Xeque-mate!|Schachmatt!|Échec et mat !|Skakmat!|كش مات!
 Look at|Mira|देखें|Veja|Sieh dir an|Regardez|Lihat|انظر إلى
 Try again|Reintentar|फिर से प्रयास करें|Tentar de novo|Erneut versuchen|Réessayer|Coba lagi|حاول مجددًا

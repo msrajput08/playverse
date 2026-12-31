@@ -200,7 +200,12 @@ test("participant-only chat, poll updates, abuse controls and clock isolation", 
   const message = (await chat(w, "नमस्ते 👋")).chat[0];
   await chat(w, "spam", 429);
   tick(2200);
-  await chat(b, "Good luck");
+  const quick = await send(b, "chat", {
+    game,
+    text: "Nice move!",
+    quick: true,
+  });
+  assert.equal(quick.chat.at(-1).quick, true);
   const state = await send(w, "poll", { game, version: 0 });
   assert.equal(state.chat.length, 2);
   assert.equal(state.elapsed, 2200);

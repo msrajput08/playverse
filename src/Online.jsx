@@ -1,3 +1,4 @@
+import { newestChat } from "./chatState";
 import { track } from "./locale";
 import Chat from "./Chat";
 import { local, shareBase, pageIndex, t, detail, name } from "./locale";
@@ -21,6 +22,15 @@ const groups = { bullet: "1 min", blitz: "5 min", rapid: "10 min" };
 function clock(ms) {
   const n = Math.ceil(Math.max(0, ms) / 1000);
   return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+}
+function ClockValue({ ms, hot, received }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!hot) return;
+    const timer = setInterval(() => tick((n) => n + 1), 250);
+    return () => clearInterval(timer);
+  }, [hot]);
+  return clock(ms - (hot ? Math.max(0, Date.now() - received) : 0));
 }
 export function Pools({ mode, set }) {
   return (
@@ -123,7 +133,7 @@ export default function Online({
     [pending, B] = useState(false),
     [error, E] = useState(""),
     [confirm, C] = useState(false),
-    [now, N] = useState(Date.now()),
+    [preview, Preview] = useState(null),
     [flip, F] = useState(false),
     [review, V] = useState(null);
   const [reported, Report] = useState(null);
@@ -138,18 +148,23 @@ export default function Online({
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [m?.moves.length]);
   const queued = useRef(null),
-    busy = useRef(false),
+    busy = useRef(null),
     stale = useRef(false),
     current = useRef(null);
   async function send(op, extra = {}) {
-    if (busy.current) {
+    // A clock poll should never cost the player a network round trip.
+    if (
+      busy.current &&
+      !(op === "move" && busy.current.op === "poll" && !queued.current)
+    ) {
       if (op !== "poll" && !pending && !queued.current) {
         queued.current = [op, extra];
         B(true);
       }
       return;
     }
-    busy.current = true;
+    const request = { op };
+    busy.current = request;
     if (op !== "poll") B(true);
     try {
       const old = current.current;
@@ -161,12 +176,12 @@ export default function Online({
         lastChat: old?.chat?.at(-1)?.id,
         ...extra,
       });
-      if (stale.current) return;
+      if (stale.current || busy.current !== request) return;
       E("");
       if (response.same) {
         const fresh = {
           ...old,
-          chat: response.chat || current.current?.chat || [],
+          chat: newestChat(current.current?.chat, response.chat),
           elapsed: response.elapsed,
           received: Date.now(),
         };
@@ -181,8 +196,14 @@ export default function Online({
       }
       W(!!response.waiting);
       if (response.id) {
-        if (old && response.moves.length > old.moves.length) sound("move");
-        const updated = { ...response, received: Date.now() };
+        if (old && !old.result && response.reason?.startsWith("Checkmate"))
+          sound("mate");
+        else if (old && response.moves.length > old.moves.length) sound("move");
+        const updated = {
+          ...response,
+          chat: newestChat(current.current?.chat, response.chat),
+          received: Date.now(),
+        };
         current.current = updated;
         Set(updated);
         if (!old) {
@@ -194,14 +215,16 @@ export default function Online({
         if (response.result && !old?.result) refresh();
       }
     } catch (e) {
-      if (!stale.current)
+      if (!stale.current && busy.current === request)
         E(
           e.name === "TimeoutError"
             ? "Connection timed out. Check your connection and retry."
             : e.message,
         );
     } finally {
-      busy.current = false;
+      if (busy.current !== request) return;
+      if (op === "move") Preview(null);
+      busy.current = null;
       B(false);
       const follow = queued.current;
       queued.current = null;
@@ -224,10 +247,8 @@ export default function Online({
       () => send("poll"),
       waiting ? 2000 : m?.mode === "bullet" ? 700 : 1200,
     );
-    const tick = setInterval(() => N(Date.now()), 300);
     return () => {
       clearInterval(poll);
-      clearInterval(tick);
     };
   }, [live, waiting, pending]);
   const g = useMemo(() => {
@@ -251,7 +272,7 @@ export default function Online({
               : "*",
       );
     return board;
-  }, [m?.id, m?.moves?.length]);
+  }, [m?.id, m?.moves?.length, m?.result]);
   const moveList = useMemo(() => g.history({ verbose: true }), [g]);
   if (!m)
     return (
@@ -430,13 +451,23 @@ export default function Online({
         label={c === m.color ? t("You") : c === "w" ? m.white : m.black}
         hot={hot}
         history={moves.slice(0, review ?? moves.length)}
-        clock={clock(
-          m[c + "c"] - (hot ? m.elapsed + Math.max(0, now - m.received) : 0),
-        )}
+        clock={
+          <ClockValue
+            hot={hot}
+            received={m.received}
+            ms={m[c + "c"] - (hot ? m.elapsed : 0)}
+          />
+        }
         style={settings.style}
         rating={m.rated ? m[c + "r"] : null}
       />
     );
+  }
+  function lobby() {
+    Set(null);
+    current.current = null;
+    V(null);
+    refresh();
   }
   const allowed = live && m.color === g.turn() && !pending;
   return (
@@ -446,12 +477,24 @@ export default function Online({
         <Board
           {...settings}
           flip={flip}
-          game={show}
-          last={last}
-          open={allowed}
-          play={(v) =>
-            send("move", { from: v.from, to: v.to, promotion: v.promotion })
+          game={preview?.board || show}
+          last={preview?.move || last}
+          outcome={
+            review === null &&
+            m.reason?.startsWith("Checkmate") &&
+            m.result && {
+              winner: m.result,
+              side: m.color,
+              again: lobby,
+            }
           }
+          open={allowed && !preview}
+          play={(v) => {
+            if (busy.current && busy.current.op !== "poll") return;
+            const board = new Chess(g.fen());
+            Preview({ board, move: board.move(v) });
+            send("move", { from: v.from, to: v.to, promotion: v.promotion });
+          }}
         />
         {seat(flip ? "b" : "w")}
         <Controls paint={paint} flip={() => F(!flip)} />
@@ -471,6 +514,19 @@ export default function Online({
               ? t("Your move")
               : t("Opponent’s move")}
         </h2>
+        <Chat
+          key={m.id}
+          game={m}
+          notify={(chat) => {
+            if (current.current?.id === m.id) {
+              current.current = {
+                ...current.current,
+                chat: newestChat(current.current.chat, chat),
+              };
+              Set(current.current);
+            }
+          }}
+        />
         {m.result ? (
           <>
             <p>
@@ -481,21 +537,14 @@ export default function Online({
             </p>
             <History
               finished
+              history={moves}
               side={m.color}
               game={g}
               review={review}
               setReview={V}
               fork={() => fork(show.fen())}
             />
-            <button
-              className="primary"
-              onClick={() => {
-                Set(null);
-                current.current = null;
-                V(null);
-                refresh();
-              }}
-            >
+            <button className="primary" onClick={lobby}>
               {t("Play another")}
             </button>
             {m.rated === 1 && (
@@ -552,16 +601,6 @@ export default function Online({
             </button>
           </>
         )}
-        <Chat
-          key={m.id}
-          game={m}
-          notify={(chat) => {
-            if (current.current?.id === m.id) {
-              current.current = { ...current.current, chat };
-              Set(current.current);
-            }
-          }}
-        />
         {error && <p>{error}</p>}
       </aside>
       {confirm && (

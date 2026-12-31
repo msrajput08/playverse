@@ -43,7 +43,7 @@ function preset() {
 const languageLinks = guide(lang, idx, pathFor, standalone);
 document.documentElement.lang = lang;
 document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { Chess } from "chess.js";
 import {
@@ -83,7 +83,7 @@ import {
 import Online, { Rankings } from "./Online";
 import Puzzle from "./Puzzle";
 import { read, save, sound } from "./tools";
-import { search } from "./fish";
+import { search, warmEngine } from "./fish";
 import "@fontsource-variable/outfit";
 import "@fontsource-variable/manrope";
 import "./style.css";
@@ -149,8 +149,8 @@ function Local({
     [computer, B] = useState(bot),
     [strength, L] = useState(skill),
     [color, C] = useState(side);
-  const hist = g.history({ verbose: true }),
-    over = status(g),
+  const hist = useMemo(() => g.history({ verbose: true }), [g, state.pgn]),
+    over = useMemo(() => status(g), [g, state.pgn]),
     turn = g.turn(),
     thinking = started && !over && bot && turn !== side;
   const show =
@@ -185,7 +185,9 @@ function Local({
   }
   function play(m) {
     const moved = g.move(m);
-    sound(moved.captured ? "capture" : "move");
+    sound(
+      moved.san.endsWith("#") ? "mate" : moved.captured ? "capture" : "move",
+    );
     if (bot && !state.fen && moved.color === side && g.isCheckmate())
       progress({ ...stats, wins: stats.wins + 1 });
     commit();
@@ -209,6 +211,7 @@ function Local({
     C(source.side);
   }
   function launch() {
+    window.pvPlatform?.betweenRounds?.();
     track("game_started", computer ? "computer" : "local");
     const fresh = start(computer, strength, computer ? color : "w");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -220,6 +223,9 @@ function Local({
     A(false);
   }
   const picking = ask || !started;
+  useEffect(() => {
+    if ((picking ? computer : bot) && (!over || picking)) warmEngine();
+  }, [computer, bot, picking, over]);
   const [paused, setPaused] = useState(!!window.pvPlatform?.paused);
   useEffect(() => {
     if (!portal) return;
@@ -241,14 +247,14 @@ function Local({
       const options = g.moves({ verbose: true });
       const timer = setTimeout(
         () => play(options[Math.floor(Math.random() * options.length)]),
-        440,
+        95,
       );
       return () => clearTimeout(timer);
     }
     return search(
       g.fen(),
       thinking ? [0, 0, 3, 8, 14, 20][skill] : 18,
-      thinking ? [180, 230, 360, 520, 800, 1200][skill] : 650,
+      thinking ? [70, 95, 125, 180, 245, 350][skill] : 220,
       (m) => {
         if (!m) {
           E(true);
@@ -373,6 +379,15 @@ function Local({
         {seat(flip ? "w" : "b")}
         <Board
           game={show}
+          outcome={
+            !picking &&
+            over &&
+            review === null && {
+              winner: g.isCheckmate() ? (turn === "w" ? "b" : "w") : "draw",
+              side: bot ? side : null,
+              again: state.fen || state.archived ? null : launch,
+            }
+          }
           {...settings}
           flip={flip}
           open={
@@ -468,6 +483,8 @@ function Local({
                 </button>
               )}
               <History
+                history={hist}
+                pgn={state.pgn}
                 finished={!!over}
                 side={bot ? side : null}
                 game={g}
@@ -481,6 +498,7 @@ function Local({
               <button
                 className="primary"
                 onClick={() => {
+                  window.pvPlatform?.betweenRounds?.();
                   A(true);
                   H("");
                 }}

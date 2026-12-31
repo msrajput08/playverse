@@ -1,28 +1,71 @@
-import { useState, useEffect, useRef } from "react";
-import { MessageCircle, Flag, Send } from "lucide-react";
-import { t } from "./locale";
+import { useState, useEffect, useRef, useLayoutEffect } from "react";
+import {
+  MessageCircle,
+  Flag,
+  Send,
+  ChevronDown,
+  VolumeX,
+  Volume2,
+} from "lucide-react";
+import { t, lang } from "./locale";
 import { read, save } from "./tools";
+import { replies } from "./chatState";
 import { api } from "./ui";
+
+const time = new Intl.DateTimeFormat(lang, {
+  hour: "2-digit",
+  minute: "2-digit",
+});
 export default function Chat({ game, notify }) {
   const [mute, M] = useState(() => read("mute-" + game.id, false)),
     [value, V] = useState(""),
     [error, E] = useState(""),
     [busy, B] = useState(false),
+    [cooldown, Cool] = useState(false),
     [reported, R] = useState([]),
+    [open, Open] = useState(false),
+    [seen, Seen] = useState(null),
+    [pinned, Pin] = useState(true),
+    [visible, Visible] = useState(!document.hidden),
     log = useRef();
   const chats = game.chat || [];
+  const last = chats.at(-1);
+  const unread = mute
+    ? 0
+    : chats
+        .slice(chats.findIndex((c) => c.id === seen) + 1)
+        .filter((c) => c.color !== game.color).length;
   useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [chats.length, chats.at(-1)?.id, mute]);
-  async function send(e) {
-    e.preventDefault();
-    if (busy || !value.trim()) return;
+    const visibility = () => Visible(!document.hidden);
+    document.addEventListener("visibilitychange", visibility);
+    return () => document.removeEventListener("visibilitychange", visibility);
+  }, []);
+  useLayoutEffect(() => {
+    if (mute || (open && visible && pinned)) {
+      if (log.current) log.current.scrollTop = log.current.scrollHeight;
+      Seen(last?.id);
+    }
+  }, [last?.id, mute, open, visible, pinned]);
+  useEffect(() => {
+    if (!cooldown) return;
+    const id = setTimeout(() => Cool(false), 2050);
+    return () => clearTimeout(id);
+  }, [cooldown]);
+  async function send(quick) {
+    if (busy || cooldown || (!quick && !value.trim())) return;
     B(true);
     E("");
+    const draft = value;
     try {
-      const r = await api("chat", { game: game.id, text: value });
+      const r = await api("chat", {
+        game: game.id,
+        text: quick || draft,
+        quick: !!quick,
+      });
       notify(r.chat);
-      V("");
+      if (!quick) V((v) => (v === draft ? "" : v));
+      Pin(true);
+      Cool(true);
     } catch (e) {
       E(e.message);
     } finally {
@@ -41,12 +84,26 @@ export default function Chat({ game, notify }) {
   function silence(v) {
     save("mute-" + game.id, v);
     M(v);
+    Pin(true);
+    E("");
   }
   return (
-    <details className="chat">
+    <details
+      className="chat"
+      onToggle={(e) => {
+        Open(e.currentTarget.open);
+        Pin(true);
+      }}
+    >
       <summary>
-        <MessageCircle />
-        {t("Chat")} · {mute ? "—" : chats.length}
+        {mute ? <VolumeX /> : <MessageCircle />}
+        {t("Chat")}
+        {!!unread && (
+          <span className="unread" role="status" aria-label={t("New messages")}>
+            {unread}
+          </span>
+        )}
+        <ChevronDown className="chevron" />
       </summary>
       <div className="split">
         <small>
@@ -54,18 +111,38 @@ export default function Chat({ game, notify }) {
           {t("Last 20 messages saved. Reports go to review.")}
         </small>
         <button onClick={() => silence(!mute)}>
+          {mute ? <Volume2 /> : <VolumeX />}
           {t(mute ? "Unmute" : "Mute")}
         </button>
       </div>
       {!mute && (
         <>
-          <div className="chatlog" role="log" ref={log}>
+          <div
+            className="chatlog"
+            role="log"
+            aria-label={t("Chat")}
+            ref={log}
+            onScroll={(e) => {
+              const box = e.currentTarget;
+              Pin(box.scrollHeight - box.scrollTop - box.clientHeight < 12);
+            }}
+          >
             {chats.map((c) => (
-              <div className="chatline" key={c.id}>
-                <span>
-                  <b>{t(c.color === game.color ? "You" : "Opponent")}</b>{" "}
-                  <bdi>{c.text}</bdi>
-                </span>
+              <div
+                className={"chatline" + (c.color === game.color ? " own" : "")}
+                key={c.id}
+              >
+                <div className="bubble">
+                  <div>
+                    <b>{t(c.color === game.color ? "You" : "Opponent")}</b>
+                    <time dateTime={new Date(c.time).toISOString()}>
+                      {time.format(c.time)}
+                    </time>
+                  </div>
+                  <bdi>
+                    {c.quick && replies.includes(c.text) ? t(c.text) : c.text}
+                  </bdi>
+                </div>
                 {c.color !== game.color && (
                   <button
                     title={t("Report")}
@@ -79,24 +156,50 @@ export default function Chat({ game, notify }) {
               </div>
             ))}
           </div>
+          {!pinned && !!unread && (
+            <button className="toLatest" onClick={() => Pin(true)}>
+              {t("New messages")} · {unread}
+              <ChevronDown />
+            </button>
+          )}
           {!game.result && (
-            <form onSubmit={send}>
-              <input
-                dir="auto"
-                aria-label={t("Chat")}
-                maxLength={160}
-                value={value}
-                disabled={busy}
-                onChange={(e) => V(e.target.value)}
-              />
-              <button
-                className="primary"
-                aria-label={t("Send")}
-                disabled={busy || !value.trim()}
+            <>
+              <div className="replies">
+                {replies.map((text) => (
+                  <button
+                    key={text}
+                    disabled={busy || cooldown}
+                    onClick={() => send(text)}
+                  >
+                    {t(text)}
+                  </button>
+                ))}
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  send();
+                }}
               >
-                <Send />
-              </button>
-            </form>
+                <input
+                  dir="auto"
+                  autoComplete="off"
+                  placeholder={t("Message")}
+                  aria-label={t("Chat")}
+                  maxLength={160}
+                  value={value}
+                  onChange={(e) => V(e.target.value)}
+                />
+                <button
+                  className="primary"
+                  aria-label={t("Send")}
+                  disabled={busy || cooldown || !value.trim()}
+                >
+                  <Send />
+                </button>
+              </form>
+              {value.length >= 120 && <small>{value.length}/160</small>}
+            </>
           )}
         </>
       )}

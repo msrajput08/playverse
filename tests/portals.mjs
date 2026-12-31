@@ -100,6 +100,10 @@ try {
         pauseEvent(false);
         pvPlatform.activity("finish", "local");
       });
+      assert.equal(await g.evaluate(() => calls.includes("ad")), false);
+      await g.evaluate(() => {
+        pvPlatform.betweenRounds();
+      });
       assert.ok(
         await g.evaluate(
           () => calls.includes("ad") && calls.includes("gameplay_stopped"),
