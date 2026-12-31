@@ -5,6 +5,13 @@ import { database } from "./db.js";
 import { origin } from "../src/catalog.js";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+// Keep the Worker asset root in sync with npm run build, even if an older
+// guest build happens to be present in a developer's checkout.
+const release = JSON.parse(readFileSync("wrangler.jsonc", "utf8"));
+assert.equal(release.assets.directory, "./dist/client");
+for (const file of ["index.html", "sw.js", "engine/fish.wasm"]) {
+  assert.ok(readFileSync(release.assets.directory + "/" + file).length > 0);
+}
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH,
   args: ["--disable-webgl"],
