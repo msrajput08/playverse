@@ -1,3 +1,4 @@
+import { openRoom } from "./room";
 import { ClockValue, MatchStatus } from "./MatchStatus";
 import { moveConfirmed } from "./match";
 import { newestChat } from "./chatState";
@@ -158,6 +159,96 @@ export default function Online({
     busy = useRef(null),
     stale = useRef(false),
     current = useRef(null);
+  const stream = useRef(null),
+    buffered = useRef(null);
+  const [paired, setPaired] = useState(false);
+  const reconcile = useRef(false);
+  function roomReady(value) {
+    reconcile.current = true;
+    if (busy.current?.op === "poll") {
+      busy.current.controller.abort();
+      busy.current = null;
+    }
+    setPaired(value);
+    reconnect();
+  }
+  function accept(response, op) {
+    const old = current.current;
+    if (
+      old &&
+      (old.id !== response.id || old.version > response.version || old.result)
+    )
+      return;
+    if (response.id) {
+      const trace = uncertain.current;
+      if (trace) {
+        setReceipt(moveConfirmed(trace, response) ? "confirmed" : "rejected");
+        uncertain.current = null;
+        Preview(null);
+      }
+      if (old && !old.result && response.reason?.startsWith("Checkmate"))
+        sound("mate");
+      else if (
+        old &&
+        op !== "move" &&
+        response.moves.length >
+          old.moves.length + (trace && moveConfirmed(trace, response) ? 1 : 0)
+      )
+        sound("move");
+      const updated = {
+        ...response,
+        chat: newestChat(current.current?.chat, response.chat),
+        received: Date.now(),
+      };
+      clockAnchor.current = updated.received - updated.elapsed;
+      current.current = updated;
+      Set(updated);
+      if (!old) {
+        F(response.color === "b");
+        Incoming("");
+        history.replaceState(null, "", "#online");
+        if (!response.result) window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      if (response.result && !old?.result) refresh();
+    }
+  }
+  function push(state) {
+    const old = current.current;
+    if (stale.current || !old || old.result) return;
+    if (!state.id) {
+      const chat = newestChat(old.chat, state.chat);
+      if (chat !== old.chat) {
+        current.current = { ...old, chat };
+        Set(current.current);
+      }
+      return;
+    }
+    if (state.id !== old.id || state.version <= old.version) return;
+    // A verified echo may arrive before the HTTP acknowledgement. It is
+    // safe to finish a move only if the signed, committed ply matches.
+    if (
+      busy.current?.op === "move" &&
+      uncertain.current &&
+      moveConfirmed(uncertain.current, state)
+    ) {
+      busy.current.controller.abort();
+      busy.current = null;
+      B(false);
+    }
+    if (busy.current && busy.current.op !== "poll") {
+      if (!buffered.current || buffered.current.version < state.version)
+        buffered.current = state;
+      return;
+    }
+    if (busy.current) {
+      busy.current.controller.abort();
+      busy.current = null;
+    }
+    failures.current = 0;
+    setRecovering(false);
+    E("");
+    accept(state, "push");
+  }
   async function send(op, extra = {}) {
     // A clock poll should never cost the player a network round trip.
     if (
@@ -192,6 +283,7 @@ export default function Online({
           mode,
           rated,
           game: old?.id,
+          stream: op !== "poll" && !!stream.current?.ready,
           version:
             op === "poll" && uncertain.current ? undefined : old?.version,
           lastChat: old?.chat?.at(-1)?.id,
@@ -200,6 +292,10 @@ export default function Online({
         request.controller.signal,
       );
       if (stale.current || busy.current !== request) return;
+      if (response.packet) {
+        stream.current?.forward(response.packet);
+        delete response.packet;
+      }
       failures.current = 0;
       setRecovering(false);
       setResume(null);
@@ -228,38 +324,7 @@ export default function Online({
         Copy(false);
       }
       W(!!response.waiting);
-      if (response.id) {
-        const trace = uncertain.current;
-        if (trace) {
-          setReceipt(moveConfirmed(trace, response) ? "confirmed" : "rejected");
-          uncertain.current = null;
-          Preview(null);
-        }
-        if (old && !old.result && response.reason?.startsWith("Checkmate"))
-          sound("mate");
-        else if (
-          old &&
-          op !== "move" &&
-          response.moves.length >
-            old.moves.length + (trace && moveConfirmed(trace, response) ? 1 : 0)
-        )
-          sound("move");
-        const updated = {
-          ...response,
-          chat: newestChat(current.current?.chat, response.chat),
-          received: Date.now(),
-        };
-        clockAnchor.current = updated.received - updated.elapsed;
-        current.current = updated;
-        Set(updated);
-        if (!old) {
-          F(response.color === "b");
-          Incoming("");
-          history.replaceState(null, "", "#online");
-          if (!response.result) window.scrollTo({ top: 0, behavior: "smooth" });
-        }
-        if (response.result && !old?.result) refresh();
-      }
+      if (response.id) accept(response, op);
     } catch (e) {
       if (!stale.current && busy.current === request) {
         if (op === "poll") failures.current++;
@@ -292,6 +357,9 @@ export default function Online({
       if (busy.current !== request) return;
       busy.current = null;
       B(false);
+      const bufferedState = buffered.current;
+      buffered.current = null;
+      if (bufferedState) push(bufferedState);
       const follow = queued.current;
       queued.current = null;
       if (!stale.current && follow) send(...follow);
@@ -320,6 +388,20 @@ export default function Online({
   }, []);
   const live = !!m && !m.result;
   useEffect(() => {
+    if (!live || offline) return;
+    const id = m.id;
+    const room = openRoom(id, roomReady, (state) => {
+      if (current.current?.id === id) push(state);
+    });
+    stream.current = room;
+    return () => {
+      room?.close();
+      setPaired(false);
+      stream.current = null;
+      buffered.current = null;
+    };
+  }, [live, m?.id, offline]);
+  useEffect(() => {
     lock(waiting || live || pending);
   }, [live, waiting, pending]);
   useEffect(() => {
@@ -328,6 +410,14 @@ export default function Online({
     let closed = false,
       pollCycle = 0,
       timer;
+    function auditDelay() {
+      const state = current.current;
+      if (!state) return 1000;
+      const turn = state.fen.split(" ")[1];
+      const remaining =
+        state[turn + "c"] - state.elapsed - (Date.now() - state.received);
+      return Math.max(150, Math.min(12000, remaining + 90));
+    }
     function schedule(delay) {
       clearTimeout(timer);
       if (!closed) timer = setTimeout(sync, delay);
@@ -335,22 +425,25 @@ export default function Online({
     async function sync() {
       if (closed) return;
       const cycle = ++pollCycle;
+      reconcile.current = false;
       const watching = await send("poll", {
         ...(resume ? { game: resume } : {}),
-        watch: opponent && !document.hidden && !recovering,
+        watch: !paired && opponent && !document.hidden && !recovering,
       });
       if (closed || cycle !== pollCycle) return;
       const delay = failures.current
         ? Math.min(5000, 500 * 2 ** Math.min(failures.current, 4))
-        : document.hidden
-          ? 3000
-          : waiting
-            ? 850
-            : !opponent
-              ? 1100
-              : watching
-                ? 10
-                : 280;
+        : paired
+          ? auditDelay()
+          : document.hidden
+            ? 3000
+            : waiting
+              ? 850
+              : !opponent
+                ? 1100
+                : watching
+                  ? 10
+                  : 280;
       schedule(delay);
     }
     const wake = () => {
@@ -364,15 +457,19 @@ export default function Online({
     };
     document.addEventListener("visibilitychange", wake);
     schedule(
-      recovering || resume
-        ? 0
-        : document.hidden
-          ? 3000
-          : opponent
-            ? 10
-            : waiting
-              ? 650
-              : 900,
+      paired && !recovering
+        ? reconcile.current
+          ? 0
+          : auditDelay()
+        : recovering || resume || reconcile.current
+          ? 0
+          : document.hidden
+            ? 3000
+            : opponent
+              ? 10
+              : waiting
+                ? 650
+                : 900,
     );
     return () => {
       closed = true;
@@ -389,6 +486,7 @@ export default function Online({
     offline,
     recovering,
     retry,
+    paired,
   ]);
   // Keep live rendering independent of game length. Rebuild the full PGN
   // only for a finished game, or if a reconnect replaces the move prefix.
@@ -424,6 +522,7 @@ export default function Online({
   const interrupted = offline || recovering;
   const statusLine = (
     <MatchStatus
+      paired={paired}
       offline={offline}
       recovering={recovering}
       sending={!!preview}
@@ -706,6 +805,7 @@ export default function Online({
         <Chat
           key={m.id}
           game={m}
+          room={stream.current}
           notify={(chat) => {
             if (current.current?.id === m.id) {
               current.current = {

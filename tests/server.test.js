@@ -270,3 +270,59 @@ test("match watch delivers the opponent move and preserves seat checks", async (
   assert.deepEqual(update.moves, ["e2e4"]);
   assert.equal(update.color, "b");
 });
+
+test("only active game participants get short-lived stream subscriptions", async () => {
+  const db = database();
+  const keys = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["sign", "verify"],
+  );
+  const key = JSON.stringify(
+    await crypto.subtle.exportKey("jwk", keys.privateKey),
+  );
+  async function request(id, op, data = {}) {
+    const res = await handle(
+      new Request("https://test.example/api/play", {
+        method: "POST",
+        headers: {
+          origin: "https://test.example",
+          "content-type": "application/json",
+          "oai-authenticated-user-id": id,
+        },
+        body: JSON.stringify({ op, ...data }),
+      }),
+      db,
+      Date.now(),
+      { key },
+    );
+    return [res.status, await res.json()];
+  }
+  for (const id of ["a", "b", "outsider"]) await request(id, "profile");
+  await request("a", "join", { mode: "rapid" });
+  const [, match] = await request("b", "join", { mode: "rapid" });
+  const game = match.id;
+  const [status, { ticket }] = await request("b", "room", { game });
+  assert.equal(status, 200);
+  const [data, sig] = ticket.split(".").map((s) => Buffer.from(s, "base64url"));
+  assert.ok(
+    await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" },
+      keys.publicKey,
+      sig,
+      data,
+    ),
+  );
+  const claim = JSON.parse(data.toString());
+  assert.deepEqual(Object.keys(claim).sort(), [
+    "color",
+    "expires",
+    "game",
+    "kind",
+  ]);
+  assert.equal(claim.game, game);
+  assert.equal(claim.color, match.color);
+  assert.equal((await request("outsider", "room", { game }))[0], 404);
+  await request("b", "resign", { game, version: 0 });
+  assert.equal((await request("a", "room", { game }))[0], 409);
+});

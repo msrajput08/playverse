@@ -16,7 +16,7 @@ const time = new Intl.DateTimeFormat(lang, {
   hour: "2-digit",
   minute: "2-digit",
 });
-export default function Chat({ game, notify }) {
+export default function Chat({ game, notify, room }) {
   const [mute, M] = useState(() => read("mute-" + game.id, false)),
     [value, V] = useState(""),
     [error, E] = useState(""),
@@ -59,9 +59,11 @@ export default function Chat({ game, notify }) {
     try {
       const r = await api("chat", {
         game: game.id,
+        stream: !!room?.ready,
         text: quick || draft,
         quick: !!quick,
       });
+      room?.forward(r.packet);
       notify(r.chat);
       if (!quick) V((v) => (v === draft ? "" : v));
       Pin(true);

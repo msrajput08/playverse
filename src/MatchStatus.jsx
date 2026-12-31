@@ -26,7 +26,14 @@ export function ClockValue({ ms, hot, received }) {
   );
 }
 
-export function MatchStatus({ offline, recovering, sending, receipt, retry }) {
+export function MatchStatus({
+  paired,
+  offline,
+  recovering,
+  sending,
+  receipt,
+  retry,
+}) {
   const problem = offline || recovering || receipt === "rejected";
   const Icon = offline
     ? WifiOff
@@ -52,7 +59,11 @@ export function MatchStatus({ offline, recovering, sending, receipt, retry }) {
             : "Live";
   return (
     <div className={"matchStatus" + (problem ? " warning" : "")}>
-      <span role="status" aria-atomic="true">
+      <span
+        role="status"
+        aria-atomic="true"
+        title={paired ? "WebSocket" : undefined}
+      >
         <Icon aria-hidden="true" />
         {t(label)}
       </span>

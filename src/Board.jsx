@@ -1,4 +1,4 @@
-import { paths } from "./motion";
+import { paths, dragTransform } from "./motion";
 import { targets, resolvePremove } from "./premove";
 import { Trophy, X, ArrowRight, Equal } from "lucide-react";
 import { t } from "./locale";
@@ -212,7 +212,7 @@ export function Board({
   skin,
   style,
   open,
-  three = true,
+  three = false,
   tilt = 26,
   hide0,
   hide2,
@@ -221,6 +221,17 @@ export function Board({
   last,
 }) {
   const ghost = useRef(null);
+  const pointerFrame = useRef(0);
+  const hover = useRef(null);
+  function releasePointer() {
+    cancelAnimationFrame(pointerFrame.current);
+    pointerFrame.current = 0;
+    hover.current?.classList.remove("hoverTarget");
+    hover.current = null;
+    dragStart.current = null;
+  }
+  useLayoutEffect(() => () => releasePointer(), []);
+
   const [dropped, Dropped] = useState(null);
   const [queued, Queue] = useState(null);
   const [cancelled, Cancelled] = useState(false);
@@ -287,7 +298,7 @@ export function Board({
     S("");
     Promote(null);
     Drag(null);
-    dragStart.current = null;
+    releasePointer();
     Cancelled(false);
     if (dropped && dropped !== fen) Dropped(null);
   }, [fen, flip, open, staging]);
@@ -296,7 +307,7 @@ export function Board({
     S("");
     Promote(null);
     Drag(null);
-    dragStart.current = null;
+    releasePointer();
     Queue(null);
   }
   useEffect(() => {
@@ -352,7 +363,7 @@ export function Board({
           { transform: "translate3d(" + dx + "%," + dy + "%,0)", zIndex: 4 },
           { transform: "translate3d(0,0,0)", zIndex: 4 },
         ],
-        { duration, easing: "cubic-bezier(.24,.08,.18,1)" },
+        { duration, easing: "cubic-bezier(.26,.14,.27,1)" },
       );
     }
   }, [fen, flip, dimensional, hide2, dropped, last]);
@@ -418,7 +429,7 @@ export function Board({
   }
   function drop(e) {
     const d = dragStart.current;
-    dragStart.current = null;
+    releasePointer();
     Drag(null);
     if (!d) return;
     let node = document
@@ -429,8 +440,8 @@ export function Board({
       d.tapped && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5
         ? d.from
         : node.dataset.sq;
-    if (target !== d.from && d.piece) tap(target, d.from, true);
-    else if (target === d.from) tap(target);
+    if (target !== d.from && d.piece) tap(target, d.from, d.moving);
+    else if (target === d.from && !d.moving && !d.picked) tap(target);
   }
   return (
     <div className="boardStage">
@@ -455,24 +466,35 @@ export function Board({
           }}
           onPointerUp={drop}
           onPointerCancel={() => {
-            dragStart.current = null;
+            releasePointer();
             Drag(null);
           }}
           onPointerMove={(e) => {
             const d = dragStart.current;
             if (d?.piece && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) {
-              // Once lifted, follow the pointer without rebuilding 64 squares.
+              d.clientX = e.clientX;
+              d.clientY = e.clientY;
+              if (!pointerFrame.current)
+                pointerFrame.current = requestAnimationFrame(() => {
+                  pointerFrame.current = 0;
+                  if (d !== dragStart.current) return;
+                  const next = document
+                    .elementFromPoint(d.clientX, d.clientY)
+                    ?.closest("[data-sq]");
+                  if (next !== hover.current) {
+                    hover.current?.classList.remove("hoverTarget");
+                    hover.current = board.current?.contains(next) ? next : null;
+                    hover.current?.classList.add("hoverTarget");
+                  }
+                  if (ghost.current)
+                    ghost.current.style.transform = dragTransform(
+                      d.clientX,
+                      d.clientY,
+                    );
+                });
               if (d.moving) {
-                if (
-                  dimensional &&
-                  table.current?.moveDrag(e.clientX, e.clientY)
-                )
-                  return;
-                if (ghost.current) {
-                  ghost.current.style.left = e.clientX + "px";
-                  ghost.current.style.top = e.clientY + "px";
-                  return;
-                }
+                if (dimensional) table.current?.moveDrag(e.clientX, e.clientY);
+                return;
               }
               d.moving = true;
               S(d.from);
@@ -553,7 +575,14 @@ export function Board({
                       ? picked
                       : sq;
                   const held = game.get(from);
+                  const pickedNow = held?.color === player && selected !== from;
+                  if (pickedNow) {
+                    if (queued) Queue(null);
+                    Cancelled(false);
+                    S(from);
+                  }
                   dragStart.current = {
+                    picked: pickedNow,
                     tapped: from !== sq,
                     from,
                     piece: held?.color === player ? held : null,
@@ -584,6 +613,19 @@ export function Board({
                     <Piece {...p} style={style} />
                   </span>
                 )}
+                {!dimensional &&
+                  !hide2 &&
+                  last?.captured &&
+                  last.after === fen &&
+                  dropped !== fen &&
+                  sq ===
+                    (last.flags?.includes("e")
+                      ? last.to[0] + last.from[1]
+                      : last.to) && (
+                    <div key={fen} aria-hidden="true" className="capturedFade">
+                      <Piece type={last.captured} color={turn} style={style} />
+                    </div>
+                  )}
                 {target && <i className={p ? "capture" : ""} />}
               </button>
             );
@@ -592,7 +634,10 @@ export function Board({
             <div
               ref={ghost}
               className="lift"
-              style={{ left: drag.x, top: drag.y, width: drag.size }}
+              style={{
+                transform: dragTransform(drag.x, drag.y),
+                width: drag.size,
+              }}
             >
               <Piece {...drag.piece} style={style} />
             </div>

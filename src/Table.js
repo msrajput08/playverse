@@ -308,7 +308,11 @@ export function makeTable(el, lost) {
   // the piece each frame and the full shadow returns on landing.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = T.PCFShadowMap;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio * 1.15, 1.5));
+  const compact =
+    navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4;
+  renderer.setPixelRatio(
+    Math.min(window.devicePixelRatio * 1.15, compact ? 1.15 : 1.5),
+  );
   const mats = [],
     maps = [],
     geos = [];
@@ -400,7 +404,8 @@ export function makeTable(el, lost) {
   const key = new T.DirectionalLight(0xffebc7, 1.77);
   key.position.set(-4, 9, 3);
   key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
+  const shadowSize = compact ? 512 : 1024;
+  key.shadow.mapSize.set(shadowSize, shadowSize);
   Object.assign(key.shadow.camera, {
     left: -6.5,
     right: 6.5,
@@ -468,11 +473,14 @@ export function makeTable(el, lost) {
   }
   function moveDrag(x, y) {
     if (!lifted || disposed) return false;
-    positionDrag(lifted, x, y);
+    lifted.userData.pointer = [x, y];
     if (!dragFrame)
       dragFrame = requestAnimationFrame(() => {
         dragFrame = 0;
-        if (lifted && !disposed) renderer.render(scene, camera);
+        if (lifted && !disposed && lifted.userData.pointer) {
+          positionDrag(lifted, ...lifted.userData.pointer);
+          renderer.render(scene, camera);
+        }
       });
     return true;
   }
@@ -595,6 +603,7 @@ export function makeTable(el, lost) {
       mesh.castShadow = !(drag?.from === s || flights.has(s));
       if (drag?.from === s) {
         lifted = mesh;
+        lifted.userData.pointer = null;
         positionDrag(mesh, drag.x, drag.y);
         flights.delete(s);
       } else if (flights.has(s))
@@ -607,7 +616,7 @@ export function makeTable(el, lost) {
       if (disposed) return;
       for (const { mesh, x, z, flight } of moving) {
         if (!flights.has(flight.to)) continue;
-        flight.time ??= t;
+        flight.time ??= t - 6;
         const [x0, z0] = flight.origin;
         const f = Math.min(1, Math.max(0, t - flight.time) / flight.duration);
         // Smooth acceleration, with a shallow arc and soft deceleration.

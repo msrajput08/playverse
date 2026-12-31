@@ -6,6 +6,10 @@ import worker from "../dist/server/index.js";
 
 import assert from "node:assert/strict";
 import { origin } from "../src/catalog.js";
+const rooms = process.env.PV_ROOMS
+  ? await (await import("./load/rooms.mjs")).rooms()
+  : null;
+let count = 0;
 const db = timedDatabase(),
   errors = [];
 const browser = await chromium.launch({
@@ -29,18 +33,28 @@ async function tab(width) {
       three: false,
     });
   });
+  let ticket;
+  if (rooms)
+    await p.routeWebSocket("**/api/room", async (socket) => {
+      const peer = await rooms.connect(ticket, (s) => socket.send(s));
+      socket.onMessage((data) => peer.send(data));
+      socket.onClose(() => peer.close(1000));
+    });
   await p.route("**/*", async (route) => {
     const req = route.request(),
       url = new URL(req.url());
     if (url.origin === sites) {
+      if (req.postDataJSON()?.op === "poll") count++;
       const resp = await worker.fetch(
         new Request(url, {
           method: req.method(),
           headers: await req.allHeaders(),
           body: req.postData(),
         }),
-        { DB: db },
+        { DB: db, PLAYVERSE_ROOM_SIGNING_KEY: rooms?.secret },
       );
+      if (rooms && req.postDataJSON()?.op === "room")
+        ticket = (await resp.clone().json()).ticket;
       return route.fulfill({
         status: resp.status,
         headers: Object.fromEntries(resp.headers),
@@ -69,6 +83,9 @@ try {
   );
   const [white, black] =
     (await a.locator("h2").textContent()) === "Your move" ? [a, b] : [b, a];
+  if (rooms)
+    for (const p of [a, b]) await p.locator('[title="WebSocket"]').waitFor();
+  count = 0;
   const times = [];
   for (const [i, lan] of [
     "e2e4",
@@ -118,9 +135,25 @@ try {
   }
   assert.deepEqual(errors, []);
   const list = times.toSorted((a, b) => a - b);
-  console.log("Median", (list[4] + list[5]) / 2);
+  console.log("Median", (list[4] + list[5]) / 2, "polls", count);
+  if (rooms) {
+    assert.ok(count <= 4);
+    await a.locator(".chat summary").click();
+    await click(a, "Nice move!");
+    await b.locator(".unread").waitFor();
+    await b.context().setOffline(true);
+    await b.locator(".matchStatus").getByText("Offline").waitFor();
+    await a.locator('[title="WebSocket"]').waitFor({ state: "hidden" });
+    await b.context().setOffline(false);
+    for (const p of [a, b]) await p.locator('[title="WebSocket"]').waitFor();
+    await click(a, "Offer draw");
+    await click(b, "Accept draw");
+    for (const p of [a, b]) await p.locator(".finish").waitFor();
+    console.log("Socket move delivery, chat and draw passed");
+  }
 } finally {
   await browser.close();
+  await rooms?.dispose();
 }
 // Optional fixed latency per database round trip, including one delay per
 // transaction. This does not model an Internet route or Cloudflare routing.

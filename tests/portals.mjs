@@ -74,8 +74,32 @@ try {
       true,
     );
     await g.locator("[data-sq=e2]").click();
+    await g.evaluate(() => {
+      const target = document.querySelector("[data-sq=e4]");
+      target.addEventListener(
+        "pointerdown",
+        () => {
+          const start = performance.now();
+          const observer = new MutationObserver(() => {
+            if (!target.querySelector("span")) return;
+            observer.disconnect();
+            requestAnimationFrame(
+              () => (window.firstMove = performance.now() - start),
+            );
+          });
+          observer.observe(target, { childList: true });
+        },
+        { once: true },
+      );
+    });
     await g.locator("[data-sq=e4]").click();
     await g.locator(".moves button").nth(1).waitFor();
+    await g.waitForFunction(() => Number.isFinite(window.firstMove));
+    console.log(
+      id,
+      "input to first frame (ms)",
+      Math.round(await g.evaluate(() => window.firstMove)),
+    );
     if (id === "playgama" && !sdk) {
       await g.waitForFunction(() => calls.includes("save"));
       const calls = await g.evaluate(() => window.calls);

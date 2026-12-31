@@ -33,7 +33,38 @@ export function read(key, fallback) {
     return fallback;
   }
 }
-let ctx;
+let ctx, tapNoise;
+function contact(capture) {
+  const t = ctx.currentTime;
+  if (!tapNoise) {
+    tapNoise = ctx.createBuffer(
+      1,
+      Math.ceil(ctx.sampleRate * 0.085),
+      ctx.sampleRate,
+    );
+    const samples = tapNoise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  }
+  // Short filtered impacts with a second, lighter knock on captures.
+  for (const [delay, frequency, volume] of capture
+    ? [
+        [0, 610, 0.95],
+        [0.043, 1370, 0.48],
+      ]
+    : [[0, 1040, 0.72]]) {
+    const src = ctx.createBufferSource(),
+      filter = ctx.createBiquadFilter(),
+      gain = ctx.createGain();
+    src.buffer = tapNoise;
+    filter.type = "bandpass";
+    filter.frequency.value = frequency;
+    filter.Q.value = 2.3;
+    gain.gain.setValueAtTime(volume, t + delay);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + delay + 0.082);
+    src.connect(filter).connect(gain).connect(ctx.destination);
+    src.start(t + delay);
+  }
+}
 // Short diegetic clicks and impacts only.
 export function sound(kind = "move") {
   if (
@@ -52,7 +83,8 @@ export function sound(kind = "move") {
 function playEffect(kind) {
   ctx ??= new AudioContext();
   if (ctx.state === "suspended") ctx.resume().catch(() => {});
-  let end = kind === "mate" ? 0.38 : kind === "capture" ? 0.17 : 0.085,
+  if (kind === "move" || kind === "capture") return contact(kind === "capture");
+  let end = kind === "mate" ? 0.38 : 0.085,
     t = ctx.currentTime;
   const osc = ctx.createOscillator(),
     gain = ctx.createGain();

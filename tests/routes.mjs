@@ -272,7 +272,25 @@ try {
   await a.locator(".again").click();
   assert.equal(await a.locator(".finish").count(), 0);
   assert.equal(await a.locator('[aria-label="f2 white Pawn"]').count(), 1);
-  await a.locator("[data-sq=e2]").dragTo(a.locator("[data-sq=e4]"));
+  const fromBox = await a.locator("[data-sq=e2]").boundingBox();
+  const toBox = await a.locator("[data-sq=e4]").boundingBox();
+  await a.mouse.move(
+    fromBox.x + fromBox.width / 2,
+    fromBox.y + fromBox.height / 2,
+  );
+  await a.mouse.down();
+  await a.locator("[data-sq=e2].selected").waitFor();
+  const x = toBox.x + toBox.width / 2,
+    y = toBox.y + toBox.height / 2;
+  await a.mouse.move(x, y, { steps: 5 });
+  await a.locator("[data-sq=e4].hoverTarget").waitFor();
+  const lift = await a.locator(".lift").boundingBox();
+  assert.ok(
+    Math.abs(lift.x + lift.width / 2 - x) < 3 &&
+      Math.abs(lift.y + lift.height / 2 - y) < 8,
+    JSON.stringify({ x, y, lift }),
+  );
+  await a.mouse.up();
   await a.locator('[aria-label="e4 white Pawn"]').waitFor();
   assert.equal(
     await a
@@ -301,8 +319,8 @@ try {
   await a.locator(".checkLabel").waitFor();
   await a.locator("[data-sq=c7]").click();
   assert.deepEqual(await a.evaluate(() => window.travel), [
-    ["d5", 162],
-    ["b5", 208],
+    ["d5", 142],
+    ["b5", 184],
   ]);
   await a.emulateMedia({ reducedMotion: "reduce" });
   await a.locator("[data-sq=c6]").click();

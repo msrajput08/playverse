@@ -39,7 +39,9 @@ async function guest(width, height) {
   await page.waitForSelector("[data-sq=e2]");
   if (await page.locator("#analytics-decline").isVisible())
     await page.locator("#analytics-decline").click();
-  await page.locator(".squares.sculpt,.warn").first().waitFor();
+  await page.locator(".squares:not(.sculpt)").waitFor();
+  await page.getByRole("button", { name: "2D", exact: true }).click();
+  await page.locator(".squares.sculpt").waitFor();
   if (process.env.QA_SHOTS)
     await page.screenshot({
       path: "/tmp/board" + width + ".jpg",

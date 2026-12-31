@@ -1,3 +1,4 @@
+import { appendPgn } from "./motion";
 import { EmbedCode } from "./EmbedCode";
 import {
   portal,
@@ -149,7 +150,7 @@ function Local({
     [computer, B] = useState(bot),
     [strength, L] = useState(skill),
     [color, C] = useState(side);
-  const hist = useMemo(() => g.history({ verbose: true }), [g, state.pgn]),
+  const [hist, setHistory] = useState(() => g.history({ verbose: true })),
     over = useMemo(() => status(g), [g, state.pgn]),
     turn = g.turn(),
     thinking = started && !over && bot && turn !== side;
@@ -167,7 +168,7 @@ function Local({
     update(st);
     save(gameKey, st);
   }
-  function commit() {
+  function commit(moved) {
     V(null);
     H("");
     E(false);
@@ -181,7 +182,8 @@ function Local({
         track("game_complete", bot ? "computer" : "local");
       storeFinished(state, g, result);
     }
-    set({ ...state, pgn: g.pgn(), started: true });
+    setHistory(moved ? [...hist, moved] : g.history({ verbose: true }));
+    set({ ...state, pgn: appendPgn(g, state.pgn, moved), started: true });
   }
   function play(m) {
     const moved = g.move(m);
@@ -190,7 +192,7 @@ function Local({
     );
     if (bot && !state.fen && moved.color === side && g.isCheckmate())
       progress({ ...stats, wins: stats.wins + 1 });
-    commit();
+    commit(moved);
   }
   function undo() {
     g.undo();
@@ -201,7 +203,9 @@ function Local({
     const source = state.returnTo;
     if (!source) return;
     set(source);
-    G(restore(source));
+    const restored = restore(source);
+    G(restored);
+    setHistory(restored.history({ verbose: true }));
     V(null);
     H("");
     E(false);
@@ -217,6 +221,7 @@ function Local({
     window.scrollTo({ top: 0, behavior: "smooth" });
     set({ ...fresh, started: true });
     G(new Chess());
+    setHistory([]);
     V(null);
     H("");
     E(false);
@@ -419,7 +424,7 @@ function Local({
               const fresh = start(computer, strength, "w");
               track("game_started", computer ? "computer" : "local");
               fresh.flip = flip;
-              g.move(m);
+              setHistory([g.move(m)]);
               sound();
               set({ ...fresh, started: true, pgn: g.pgn() });
               return;
@@ -682,6 +687,7 @@ function page() {
 function App() {
   const [tab, T] = useState(page),
     [settings, setSettings] = useState(() => ({
+      three: false,
       ...read("appearance", { skin: 2, style: 0, layout: 0 }),
       ...(standalone ? { three: idx === 2 } : idx === 2 ? { three: true } : {}),
       ...(widget && skin >= 0 ? { skin } : {}),

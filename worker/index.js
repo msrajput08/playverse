@@ -1,3 +1,4 @@
+import { sign, publish } from "./push.js";
 import { replies } from "../src/chatState.js";
 import { admin, events, record } from "./metrics.js";
 import { route, pathFor } from "../src/catalog.js";
@@ -16,7 +17,7 @@ const json = (body, status = 200, extra = {}) =>
     headers: { "Cache-Control": "no-store", ...extra },
   });
 
-export async function handle(request, db, now = Date.now()) {
+export async function handle(request, db, now = Date.now(), runtime) {
   const url = new URL(request.url);
   if (
     request.method !== "POST" ||
@@ -48,7 +49,7 @@ export async function handle(request, db, now = Date.now()) {
     (member || guest) &&
     typeof data.game === "string" &&
     data.game &&
-    ["move", "poll", "resign", "offer", "accept"].includes(data.op);
+    ["move", "poll", "resign", "offer", "accept", "room"].includes(data.op);
   let snapshot;
   if (direct && data.op === "poll" && Number.isSafeInteger(data.version)) {
     const started = Date.now(),
@@ -394,6 +395,17 @@ export async function handle(request, db, now = Date.now()) {
   if (!g) return fail("Unknown match", 404);
   const color = g.white === uid ? "w" : "b",
     side = g.fen.split(" ")[1];
+  if (data.op === "room") {
+    if (!runtime?.key || g.result) return fail("Room unavailable", 409);
+    return reply({
+      ticket: await sign(runtime.key, {
+        kind: "seat",
+        game: id,
+        color,
+        expires: Date.now() + 1800000,
+      }),
+    });
+  }
   // Match chat never changes the chess position version or turn clock.
   const chat = JSON.parse(g.chat);
   if (data.op === "chat-report") {
@@ -456,7 +468,11 @@ export async function handle(request, db, now = Date.now()) {
       g.chat,
     ).first();
     if (!saved) return fail("Please send again", 409);
-    return reply({ ok: true, chat: updated });
+    const packet =
+      data.stream === true
+        ? await publish(runtime, id, { chat: updated })
+        : undefined;
+    return reply({ ok: true, chat: updated, packet });
   }
   if (
     data.op === "poll" &&
@@ -672,7 +688,7 @@ export async function handle(request, db, now = Date.now()) {
       }
     }
   }
-  return reply({
+  const view = {
     id,
     version: g.version,
     chat: JSON.parse(g.chat),
@@ -692,7 +708,13 @@ export async function handle(request, db, now = Date.now()) {
     wc: g.wc,
     bc: g.bc,
     elapsed: g.result ? 0 : Math.max(0, now - g.updated),
-  });
+  };
+  if (
+    data.stream === true &&
+    ["move", "offer", "accept", "resign"].includes(data.op)
+  )
+    view.packet = await publish(runtime, id, view);
+  return reply(view);
 }
 export default {
   async fetch(request, env, ctx) {
@@ -717,12 +739,14 @@ export default {
           u.pathname ===
             pathFor(route(u.pathname).lang, route(u.pathname).index)));
     const start = Date.now();
+    const play = (req, db) =>
+      handle(req, db, Date.now(), { key: env.PLAYVERSE_ROOM_SIGNING_KEY, ctx });
     let res;
     try {
       res = api
         ? await (path === "/api/play"
-            ? handle(request, env.DB)
-            : publicGuest(request, env.DB, handle))
+            ? play(request, env.DB)
+            : publicGuest(request, env.DB, play))
         : await serve(request, env, u);
     } catch {
       res = json({ error: "Service unavailable. Please retry." }, 503);
