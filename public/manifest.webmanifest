@@ -1,0 +1,15 @@
+{
+ "name":"Playverse Chess",
+ "short_name":"Playverse",
+ "id":"/",
+ "start_url":"/",
+ "scope":"/",
+ "display":"standalone",
+ "theme_color":"#101513",
+ "background_color":"#101513",
+ "description":"Play chess with friends, train with Stockfish and solve daily puzzles.",
+ "icons":[
+ {"src":"/icon-192.png","sizes":"192x192","type":"image/png"},
+ {"src":"/icon-512.png","sizes":"512x512","type":"image/png"}
+ ]
+}

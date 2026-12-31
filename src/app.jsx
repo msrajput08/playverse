@@ -1,3 +1,4 @@
+import { EmbedCode } from "./EmbedCode";
 import {
   portal,
   standalone,
@@ -782,7 +783,10 @@ function App() {
     return () => window.removeEventListener("hashchange", navigate);
   }, [locked]);
   useEffect(() => {
-    if (!portal) initMetrics();
+    if (!portal) {
+      initMetrics();
+      if (!widget) import("./install");
+    }
     if (widget)
       return connectWidget((skin) => setSettings((old) => ({ ...old, skin })));
     if (portal) {
@@ -908,7 +912,11 @@ function App() {
             >
               <Palette />
             </button>
-            <button className="avatar" onClick={() => M("account")}>
+            <button
+              aria-label={profile?.member ? t("Account") : t("Guest")}
+              className="avatar"
+              onClick={() => M("account")}
+            >
               <UserRound />
               {profile?.member ? t("Account") : t("Guest")}
               <ChevronDown />
@@ -965,6 +973,7 @@ function App() {
       {!widget && !locked && (
         <div dangerouslySetInnerHTML={{ __html: languageLinks }} />
       )}
+      {!portal && !locked && window === top && <EmbedCode />}
       <footer>
         Playverse Chess <span>·</span>{" "}
         {portal ? (
@@ -979,6 +988,7 @@ function App() {
           </a>
         )}{" "}
         <a href={import.meta.env.BASE_URL + "engine/COPYING.txt"}>GPL-3.0</a>
+        <a href={import.meta.env.BASE_URL + "engine/NOTICES.txt"}>Licenses</a>
       </footer>
       {modal === "paint" ? (
         <Appearance

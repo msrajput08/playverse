@@ -20,7 +20,9 @@
     "build:gamepix": "node tools/portal.mjs gamepix",
     "build:y8": "node tools/portal.mjs y8",
     "build:gamedistribution": "node tools/portal.mjs gamedistribution",
-    "build:portals": "node tools/portal.mjs"
+    "build:portals": "node tools/portal.mjs",
+    "test:delivery": "npm run build && node tests/delivery.mjs",
+    "test:portals": "npm run build:portals && node tests/portals.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",

@@ -84,3 +84,21 @@ test("optional counts validate consent, origin, global signals, pause, date boun
     400,
   );
 });
+test("online matches use UTC start and finish independently across midnight", async () => {
+  const e = env(),
+    midnight = Date.parse(now);
+  const insert = e.DB.prepare(
+    "INSERT INTO matches (id,white,black,mode,rated,fen,moves,positions,wc,bc,version,started,updated,result) VALUES (?, 'a','b','rapid',0,'','[]','[]',0,0,1,?,?,?)",
+  );
+  await insert.bind("past", midnight - 1, midnight, "draw").run();
+  await insert.bind("old", null, midnight - 1, "w").run();
+  await insert.bind("current", midnight, midnight, null).run();
+  const r = await (await worker.fetch(req(range), e)).json();
+  assert.deepEqual(
+    r.rows.map((x) => [x.metric, x.segment, x.total]),
+    [
+      ["online_start", "rapid", 1],
+      ["online_finish", "rapid", 1],
+    ],
+  );
+});

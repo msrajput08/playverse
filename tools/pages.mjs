@@ -1,7 +1,10 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { entry, slugs, codes, pathFor, origin, guide } from "../src/catalog.js";
 const dir = process.argv[2] || "dist/client";
-const template = readFileSync(dir + "/index.html", "utf8");
+const template = readFileSync(dir + "/index.html", "utf8").replace(
+  "</head>",
+  '<meta name="theme-color" content="#101513"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"></head>',
+);
 const urls = [];
 for (const lang of codes)
   for (const [i, slug] of slugs.entries()) {
@@ -90,5 +93,48 @@ if (!existsSync(".openai/hosting.json")) {
   writeFileSync(
     admin + "/index.html",
     `<!doctype html><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Playverse · Owner</title><script>location.replace("${service}/admin/analytics")</script><a href="${service}/admin/analytics">Owner dashboard</a>`,
+  );
+}
+
+import { createHash } from "node:crypto";
+import { readdirSync } from "node:fs";
+mkdirSync(dir + "/embed", { recursive: true });
+writeFileSync(
+  dir + "/embed/index.html",
+  template
+    .replace(
+      /<script>\s*window.dataLayer[\s\S]*?<\/script>/,
+      "<script>function enablePlayverseAnalytics(){}</script>",
+    )
+    .replace("Includes Google Tag Manager on the main site.", "")
+    .replace(
+      /<meta name="robots"[^>]+>|<link rel="canonical"[^>]+>|<link rel="manifest"[^>]+>/g,
+      "",
+    )
+    .replace("</head>", '<meta name="robots" content="noindex"></head>'),
+);
+if (!existsSync(".openai/hosting.json")) {
+  const files = [
+    "/",
+    "/daily.webp",
+    "/manifest.webmanifest",
+    "/icon-192.png",
+    "/icon-512.png",
+    "/knight.svg",
+    "/engine/fish.js",
+    "/engine/fish.wasm",
+    ...readdirSync(dir + "/assets").map((n) => "/assets/" + n),
+  ];
+  const pages = urls.map((u) => new URL(u).pathname);
+  const worker = readFileSync("tools/sw.js", "utf8");
+  const hash = createHash("sha256")
+    .update(worker)
+    .update(JSON.stringify([files, pages]));
+  for (const f of files)
+    hash.update(readFileSync(dir + (f === "/" ? "/index.html" : f)));
+  writeFileSync(
+    dir + "/sw.js",
+    `const VERSION="${hash.digest("hex").slice(0, 16)}", FILES=${JSON.stringify(files)}, PAGES=${JSON.stringify(pages)};\n` +
+      worker,
   );
 }

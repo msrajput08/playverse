@@ -1755,3 +1755,12 @@ nav button {
     display: none;
   }
 }
+.embedCode{margin:22px auto;max-width:780px;width:94%;padding:18px;border:1px solid var(--line);background:var(--card);border-radius:14px}
+.embedCode summary{cursor:pointer;font-weight:700}
+.embedCode>div{display:flex;gap:16px;flex-wrap:wrap;margin-top:18px}
+.embedCode label{display:grid;gap:6px;flex:auto}
+.embedCode :is(select,input,textarea,button){padding:12px;border:1px solid #696b74;border-radius:8px;background:var(--button);color:white;font-size:15px}
+.embedCode textarea{width:100%;min-height:140px;margin:12px 0;overflow-wrap:anywhere}
+.embedCode button,#pv-update button{background:#e7c185;color:#111915;padding:10px;border-radius:8px}
+[data-sq]{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}

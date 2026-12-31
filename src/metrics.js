@@ -1,5 +1,5 @@
 import { origin } from "./catalog";
-import { liveSite } from "./locale";
+import { service as liveSite } from "./hosts";
 const key = "playverse.analyticsConsent",
   last = "playverse.lastVisit";
 let viewed = false,
@@ -128,5 +128,6 @@ export function initMetrics() {
   });
 }
 export function activity(event, mode) {
+  if (import.meta.env.PORTAL) return;
   if (event === "start" || event === "finish") send([event, mode]);
 }

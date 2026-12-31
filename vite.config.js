@@ -1,5 +1,11 @@
 import { platform } from "./platforms/plugin.js";
-import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { defineConfig } from "vite";
 const dir = "node_modules/stockfish/";
 mkdirSync("public/engine", { recursive: true });
@@ -9,6 +15,25 @@ for (const f of readdirSync(dir + "src").filter(
   copyFileSync(dir + "src/" + f, "public/engine/fish." + f.split(".").pop());
 }
 copyFileSync(dir + "Copying.txt", "public/engine/COPYING.txt");
+const licenses = [
+  "chess.js",
+  "lucide-react",
+  "react",
+  "react-dom",
+  "three",
+  "@fontsource-variable/manrope",
+  "@fontsource-variable/outfit",
+  "scheduler",
+];
+writeFileSync(
+  "public/engine/NOTICES.txt",
+  licenses
+    .map(
+      (pkg) =>
+        pkg + "\n" + readFileSync("node_modules/" + pkg + "/LICENSE", "utf8"),
+    )
+    .join("\n\n"),
+);
 import { handle } from "./worker/index.js";
 import { database } from "./tests/db.js";
 export default defineConfig(({ mode }) => {

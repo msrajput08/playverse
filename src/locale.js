@@ -1,6 +1,7 @@
-import { view, link, portal, standalone } from "./surface";
+import { service } from "./hosts";
+import { view, portal, standalone } from "./surface";
 import { activity } from "./metrics";
-import { rows, route, origin, pathFor, codes, entry } from "./catalog.js";
+import { rows, origin, pathFor, codes, entry } from "./catalog.js";
 export const { lang, index: pageIndex } = view;
 const translations = rows(`
 Play|Jugar|खेलें|Jogar|Spielen|Jouer|Main|العب
@@ -122,9 +123,7 @@ export const t = (key) => dictionary.get(key) ?? key;
 export const local = (i) => pathFor(lang, i);
 export const name = (i) => entry(lang, i).name;
 export const detail = (i) => entry(lang, i).description;
-export const liveSite = import.meta.env.PORTAL
-  ? ""
-  : "https://playverse-arcade.corkynashi128.chatgpt.site";
+export const liveSite = import.meta.env.PORTAL ? "" : service;
 export const remote = !standalone && location.origin === origin;
 export const shareBase =
   location.hostname === "localhost" ||

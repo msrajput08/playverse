@@ -38,6 +38,14 @@ Stockfish.js lite single-threaded 17.1 is distributed under GPLv3. The build cop
 
 ## Public board and static guest preview
 
-[Open Playverse Chess](https://playverse-arcade.corkynashi128.chatgpt.site/). The optional Vercel guest build uses the repository root and `npm run build:guest`. It serves computer games, puzzles and pass-and-play locally. The Online button opens the hosted site for matchmaking, account services and rankings. The two origins have separate local storage.
+[Open Playverse Chess](https://playverse.minty-12-shar.workers.dev/). The optional Vercel guest build uses the repository root and `npm run build:guest`. It serves computer games, puzzles and pass-and-play locally. The Online button opens the hosted site for matchmaking, account services and rankings. The two origins have separate local storage.
 
 For the offline desktop and mobile browser suite run `npx playwright install chromium` and `npm run test:browser`. Alternatively set CHROME_PATH to an existing Chromium binary. No real matches or accounts are used.
+
+## Release and operator guide
+
+The public Cloudflare static site and managed game Worker have distinct deployments. The [public site](https://playverse.minty-12-shar.workers.dev/) handles guest seats through the restricted guest bridge. The account and game service owns sign-in, matches and D1. Keep the managed hosting manifest private to its existing deployment checkout. Use the static output only on a public asset host. Never expose a Worker that trusts incoming identity headers directly to the internet.
+
+* [Analytics, privacy, release and verification](docs/operations.md)
+* [Embedding and host messages](docs/widget.md)
+* [Portal builds and submission checks](docs/portals.md)

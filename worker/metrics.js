@@ -1,5 +1,6 @@
 import { origin } from "../src/catalog.js";
-export const service = "https://playverse-arcade.corkynashi128.chatgpt.site";
+import { service } from "../src/hosts.js";
+export { service };
 const day = 86400000,
   utc = (time) => new Date(time).toISOString().slice(0, 10);
 const privateHeaders = {
