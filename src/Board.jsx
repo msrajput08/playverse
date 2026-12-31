@@ -363,8 +363,8 @@ export function Board({
               if (!e.detail) tap(sq);
             }}
           >
-            {j % 8 === 0 && <small className="rank">{sq[1]}</small>}
-            {j >= 56 && <small className="file">{sq[0]}</small>}
+            {j % 8 === 0 && <small className="rank" aria-hidden="true" data-coordinate={sq[1]} />}
+            {j >= 56 && <small className="file" aria-hidden="true" data-coordinate={sq[0]} />}
             {p && drag?.from !== sq && (
               <span
                 key={game.fen()}

@@ -130,6 +130,19 @@ try {
     origin,
   );
   await frame.locator(".skin3").waitFor();
+  const a8 = frame.locator("[data-sq=a8]");
+  assert.equal(await a8.getAttribute("aria-label"), "a8 black Rook");
+  assert.equal(
+    await a8
+      .locator(".rank")
+      .evaluate((el) => getComputedStyle(el, "::after").content),
+    '"8"',
+  );
+  await a8.press("ArrowRight");
+  assert.equal(
+    await frame.evaluate(() => document.activeElement.dataset.sq),
+    "b8",
+  );
   assert.equal(metrics.length, before);
   console.log(
     "Consent, withdrawal, generator, frame origin checks and themes passed",
