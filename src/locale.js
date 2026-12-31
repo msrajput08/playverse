@@ -4,6 +4,21 @@ import { activity } from "./metrics";
 import { rows, origin, pathFor, codes, entry } from "./catalog.js";
 export const { lang, index: pageIndex } = view;
 const translations = rows(`
+Premove|Premovimiento|पहले से चाल तय करें|Pré-lance|Vorauszug|Coup anticipé|Pralangkah|نقلة مسبقة
+Premove cancelled|Premovimiento cancelado|तय चाल रद्द हुई|Pré-lance cancelado|Vorauszug verworfen|Coup anticipé annulé|Pralangkah dibatalkan|أُلغيت النقلة المسبقة
+Queue one move during your opponent’s turn.|Prepara una jugada durante el turno rival.|प्रतिद्वंद्वी की बारी में अपनी अगली चाल चुनें।|Prepare um lance na vez do adversário.|Während des gegnerischen Zugs einen Zug vormerken.|Préparez un coup pendant le tour adverse.|Siapkan satu langkah saat giliran lawan.|حضّر نقلة واحدة أثناء دور خصمك.
+Cancel|Cancelar|रद्द करें|Cancelar|Abbrechen|Annuler|Batal|إلغاء
+Move practice|Practicar jugadas|चाल का अभ्यास|Praticar lances|Zugtraining|Entraînement|Latihan langkah|تدريب النقلات
+Find a better move|Busca una jugada mejor|बेहतर चाल खोजें|Encontre um lance melhor|Finde einen besseren Zug|Trouvez un meilleur coup|Cari langkah lebih baik|ابحث عن نقلة أفضل
+Original|Original|पहली चाल|Original|Gespielt|Coup initial|Semula|الأصلية
+Your retry|Tu intento|नई चाल|Nova tentativa|Dein Versuch|Votre essai|Percobaanmu|محاولتك
+Same move|Misma jugada|वही चाल|Mesmo lance|Gleicher Zug|Même coup|Langkah sama|نفس النقلة
+Engine choice|Elección del motor|इंजन की पसंद|Escolha do motor|Engine-Zug|Choix du moteur|Pilihan mesin|اختيار المحرك
+Improved|Has mejorado|बेहतर चाल|Melhorou|Verbessert|Mieux joué|Lebih baik|أفضل
+Similar result|Resultado similar|लगभग समान|Resultado similar|Ähnliches Ergebnis|Résultat similaire|Hasil serupa|نتيجة مشابهة
+Stockfish estimate for your side|Estimación de Stockfish para tu bando|आपके पक्ष के लिए Stockfish का अनुमान|Avaliação do Stockfish para seu lado|Stockfish aus deiner Sicht|Estimation Stockfish pour votre camp|Evaluasi Stockfish dari sisimu|تقييم ستوكفيش من جانبك
+Next position|Siguiente posición|अगली स्थिति|Próxima posição|Nächste Stellung|Position suivante|Posisi berikutnya|الوضعية التالية
+Analysis interrupted|Análisis interrumpido|विश्लेषण रुक गया|Análise interrompida|Analyse unterbrochen|Analyse interrompue|Analisis terhenti|توقف التحليل
 Play|Jugar|खेलें|Jogar|Spielen|Jouer|Main|العب
 Puzzles|Problemas|पहेलियाँ|Problemas|Aufgaben|Problèmes|Teka-teki|ألغاز
 Online|En línea|ऑनलाइन|Online|Online|En ligne|Online|مباشر

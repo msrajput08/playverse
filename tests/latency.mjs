@@ -1,0 +1,124 @@
+// Two isolated browser seats using the bundled Worker and disposable SQLite.
+// Report propagation to the next frame, excluding public routing and WAN latency.
+import { chromium } from "playwright";
+import { database } from "./db.js";
+import worker from "../dist/server/index.js";
+
+import assert from "node:assert/strict";
+import { origin } from "../src/catalog.js";
+const db = database(),
+  errors = [];
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH,
+  args: ["--disable-webgl"],
+});
+const sites = "https://playverse-arcade.corkynashi128.chatgpt.site";
+async function tab(width) {
+  const p = await browser.newPage({ viewport: { width, height: 860 } });
+  p.setDefaultTimeout(6500);
+  p.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.error(e.stack?.slice(0, 300));
+  });
+  await p.addInitScript(() => {
+    localStorage.setItem("playverse.analyticsConsent", "decline");
+    localStorage["pv2-appearance"] = JSON.stringify({
+      skin: 2,
+      style: 0,
+      layout: 0,
+      three: false,
+    });
+  });
+  await p.route("**/*", async (route) => {
+    const req = route.request(),
+      url = new URL(req.url());
+    if (url.origin === sites) {
+      const resp = await worker.fetch(
+        new Request(url, {
+          method: req.method(),
+          headers: await req.allHeaders(),
+          body: req.postData(),
+        }),
+        { DB: db },
+      );
+      return route.fulfill({
+        status: resp.status,
+        headers: Object.fromEntries(resp.headers),
+        body: await resp.text(),
+      });
+    }
+    if (url.origin !== origin) return route.abort();
+    return route.fulfill({
+      path:
+        "dist/client" +
+        url.pathname +
+        (url.pathname.endsWith("/") ? "index.html" : ""),
+    });
+  });
+  return p;
+}
+const click = (p, name) => p.getByRole("button", { name, exact: true }).click();
+try {
+  const [a, b] = await Promise.all([tab(390), tab(1280)]);
+  await Promise.all(
+    [a, b].map(async (p) => {
+      await p.goto(origin + "/play-chess-online/");
+      await click(p, "Find opponent");
+      await p.locator(".clock").first().waitFor();
+    }),
+  );
+  const [white, black] =
+    (await a.locator("h2").textContent()) === "Your move" ? [a, b] : [b, a];
+  const times = [];
+  for (const [i, lan] of [
+    "e2e4",
+    "e7e5",
+    "g1f3",
+    "b8c6",
+    "f1b5",
+    "a7a6",
+    "b5a4",
+    "g8f6",
+    "e1g1",
+    "f8e7",
+  ].entries()) {
+    const [p, q] = i % 2 ? [black, white] : [white, black];
+    await p.getByRole("heading", { name: "Your move", exact: true }).waitFor();
+    await p.waitForTimeout([160, 360, 460, 100, 280][i % 5]);
+    await p.locator("[data-sq=" + lan.slice(0, 2) + "]").click();
+    const end = q.evaluate(
+      (s) =>
+        new Promise((res, reject) => {
+          const timer = setTimeout(
+            () => reject(Error("Opponent board update timed out")),
+            7500,
+          );
+          const el = document.querySelector("[data-sq=" + s + "]");
+          const obs = new MutationObserver(() => {
+            clearTimeout(timer);
+            obs.disconnect();
+            requestAnimationFrame(() => res(Date.now()));
+          });
+          obs.observe(el, {
+            attributes: true,
+            attributeFilter: ["aria-label"],
+          });
+        }),
+      lan.slice(2),
+    );
+    const start = await p
+      .locator("[data-sq=" + lan.slice(2) + "]")
+      .evaluate((el) => {
+        const t = Date.now();
+        el.click();
+        return t;
+      });
+    times.push((await end) - start);
+    console.log(lan, times.at(-1));
+  }
+  assert.deepEqual(errors, []);
+  const list = times.toSorted((a, b) => a - b);
+  console.log("Median", (list[4] + list[5]) / 2);
+} finally {
+  await browser.close();
+}

@@ -175,8 +175,25 @@ try {
   release();
   await white.locator('[aria-label="f2 white Pawn"]').waitFor();
   await white.unroute("**/api/guest", rejectOnce);
-  for (const [i, lan] of ["f2f3", "e7e5", "g2g4", "d8h4"].entries())
-    await move(i % 2 ? black : white, lan);
+  await click(black, "Style");
+  await black.getByRole("checkbox", { name: /Premove/ }).check();
+  await click(black, "Done");
+  const stage = async (from, to) => {
+    for (const sq of [from, to])
+      await black.locator("[data-sq=" + sq + "]").click();
+    await black.locator(".queueBar button").waitFor();
+    assert.equal(await black.locator(".queued").count(), 2);
+  };
+  await stage("c7", "c5");
+  await black.keyboard.press("Escape");
+  await black.locator(".queueBar button").waitFor({ state: "hidden" });
+  await stage("e7", "e5");
+  await move(white, "f2f3");
+  await white.locator('[aria-label="e5 black Pawn"]').waitFor();
+  await stage("a7", "b6");
+  await move(white, "g2g4");
+  await black.getByText("Premove cancelled", { exact: true }).waitFor();
+  await move(black, "d8h4");
   for (const p of [white, black]) {
     await p
       .locator(".finish")
@@ -187,12 +204,25 @@ try {
       p === white ? /You lost/ : /You won/,
     );
     assert.equal(await p.locator(".chat input").count(), 0);
-    await p
-      .locator(".boardStage")
-      .screenshot({
-        path: p === a ? "/tmp/mate-phone.png" : "/tmp/mate-large.png",
-      });
+    await p.locator(".boardStage").screenshot({
+      path: p === a ? "/tmp/mate-phone.png" : "/tmp/mate-large.png",
+    });
   }
+  await click(white, "Analyze game");
+  await white.locator(".practiceStart").click({ timeout: 16000 });
+  const drill = white.locator("dialog.practice");
+  await drill.getByText("Find a better move").waitFor();
+  for (const sq of ["e2", "e4"])
+    await drill.locator("[data-sq=" + sq + "]").click();
+  await drill.locator(".compareMoves").waitFor();
+  await drill.getByText("Thinking…").waitFor({ state: "hidden" });
+  assert.ok(!(await drill.locator(".compareMoves").innerText()).includes("—"));
+  await drill.screenshot({ path: "/tmp/drill.png" });
+  await drill.getByRole("button", { name: "Try again" }).click();
+  await drill.getByText("Find a better move").waitFor();
+  await drill.getByRole("button", { name: "Done" }).click();
+  assert.equal(await white.locator('[aria-label="h4 black Queen"]').count(), 1);
+  assert.equal(await white.locator(".moves button").count(), 4);
   await click(white, "Play again");
   await white.getByRole("button", { name: "Find opponent" }).waitFor();
   console.log("Move preview, rollback and both checkmate results passed");
@@ -204,6 +234,9 @@ try {
   await a.locator(".again").click();
   assert.equal(await a.locator(".finish").count(), 0);
   assert.equal(await a.locator('[aria-label="f2 white Pawn"]').count(), 1);
+  await a.locator("[data-sq=e2]").dragTo(a.locator("[data-sq=e4]"));
+  await a.locator('[aria-label="e4 white Pawn"]').waitFor();
+  assert.equal(await a.locator("[data-sq=e4] .land").count(), 0);
   assert.deepEqual(errors, []);
   console.log("Passed guest matchmaking, typed messages, mute and report");
 } finally {

@@ -42,6 +42,57 @@ export async function handle(request, db, now = Date.now()) {
   const stmt = (q, ...args) => db.prepare(q).bind(...args);
   const player = () => stmt("SELECT * FROM players WHERE id=?", uid).first();
   const fail = (message, code = 400) => json({ error: message }, code);
+  // Foreground opponents can wait for a change in the same HTTP request.
+  // A bounded, seat-scoped read avoids transferring full games or profiles
+  // for unchanged positions. The ordinary path still adjudicates timeouts.
+  if (
+    data.op === "poll" &&
+    typeof data.game === "string" &&
+    data.game &&
+    Number.isSafeInteger(data.version) &&
+    (member || guest)
+  ) {
+    const started = Date.now(),
+      initial = now;
+    const read = stmt(
+      `SELECT white, updated, wc, bc, fen, chat FROM matches
+        WHERE id=? AND version=? AND result IS NULL AND (white=? OR black=?)`,
+      data.game,
+      data.version,
+      uid,
+      uid,
+    );
+    for (let attempt = 0; attempt <= 4; attempt++) {
+      const row = await read.first();
+      if (attempt) now = initial + Math.max(0, Date.now() - started);
+      if (!row) break;
+      const turn = row.fen.split(" ")[1],
+        elapsed = Math.max(0, now - row.updated);
+      const left = row[turn + "c"] - elapsed;
+      if (left <= 0) break;
+      const messages = JSON.parse(row.chat);
+      const changed = messages.at(-1)?.id !== data.lastChat;
+      const watching =
+        data.watch === true && (row.white === uid ? "w" : "b") !== turn;
+      if (
+        !watching ||
+        changed ||
+        attempt === 4 ||
+        now - initial >= 950 ||
+        request.signal?.aborted
+      )
+        return json({
+          same: true,
+          elapsed,
+          chat: changed ? messages : undefined,
+          watching,
+        });
+      const interval = elapsed > 10000 ? 300 : left < 15000 ? 120 : 175;
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(left, interval)),
+      );
+    }
+  }
   let me = await player();
   if (!me) {
     if (data.op !== "profile")
@@ -366,7 +417,15 @@ export async function handle(request, db, now = Date.now()) {
       return fail("Please slow down", 429);
     const updated = [
       ...chat.slice(-19),
-      { color, time: now, id: crypto.randomUUID(), text, ...(data.quick === true && replies.includes(text) ? { quick: true } : {}) },
+      {
+        color,
+        time: now,
+        id: crypto.randomUUID(),
+        text,
+        ...(data.quick === true && replies.includes(text)
+          ? { quick: true }
+          : {}),
+      },
     ];
     const saved = await stmt(
       "UPDATE matches SET chat=? WHERE id=? AND chat=? AND result IS NULL RETURNING id",
@@ -411,14 +470,16 @@ export async function handle(request, db, now = Date.now()) {
     ).run();
     return reply({ ok: true });
   }
-  const white = await stmt(
-      "SELECT alias,bullet,blitz,rapid FROM players WHERE id=?",
+  // Load both seats in one database round trip.
+  const seats = (
+    await stmt(
+      "SELECT id,alias,bullet,blitz,rapid FROM players WHERE id IN (?,?)",
       g.white,
-    ).first(),
-    black = await stmt(
-      "SELECT alias,bullet,blitz,rapid FROM players WHERE id=?",
       g.black,
-    ).first();
+    ).all()
+  ).results;
+  const white = seats.find((p) => p.id === g.white),
+    black = seats.find((p) => p.id === g.black);
   const m = modeFor(g.mode);
   if (!g.result) {
     const remaining = g[side + "c"] - Math.max(0, now - g.updated);

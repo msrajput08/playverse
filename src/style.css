@@ -1844,3 +1844,47 @@ nav button {
 .chat .replies button:enabled:hover {background:#ecc47e23}
 .chat form button {min-height:42px;width:43px}
 .chat input:focus-visible {outline:2px solid var(--accent);}
+
+/* Optional premoves */
+.premoveSetting small {display:block; margin-top:4px; font-size:12px; color:var(--mute)}
+.premoveSetting input {flex:none;}
+.squares button.queued::before {
+  position:absolute; content:""; inset:0; pointer-events:none;
+  background:#4774e76b; border:3px solid #9cdaff; border-radius:4px;
+}
+.queueBar {display:flex; justify-content:center; align-items:center; min-height:38px; color:#b9dfff; font-size:13px; font-weight:700;}
+.queueBar button {border:1px solid #9bd6ff50; background:#17354a; color:#def2ff; font-size:13px; padding:5px 12px; min-height:35px; border-radius:22px;}
+.queueBar button svg {width:15px;}
+.squares.sculpt + .queueBar {position:relative; z-index:3;}
+
+/* Scrub the evaluation graph and practise on an independent board. */
+.timeline {position:relative; min-width:0;}
+.timeline input {position:absolute; inset:0; width:100%; height:100%; opacity:0; margin:0; cursor:ew-resize;}
+.timeline:has(input:focus-visible) {outline:2px solid var(--accent); border-radius:8px;}
+.timeline .graph {display:block;}
+.practiceStart {font-size:14px;}
+.practice {
+  background:linear-gradient(135deg,#28332c,#141d1b 70%);
+  border:1px solid #d7b87d66; border-radius:22px;
+  width:min(96vw,540px); max-width:96vw; max-height:96dvh;
+  padding:clamp(12px,3vw,22px); color:#faf7ef;
+  box-shadow:0 30px 100px #000a; overscroll-behavior:contain;
+}
+.practice::backdrop {background:#050b0bef}
+.practice[open] {display:grid; grid-template-columns:minmax(0,1fr); gap:12px;}
+.practice h2 {font:600 clamp(18px,5vw,24px) var(--face); display:flex; gap:8px; align-items:center;}
+.practice h2 svg {color:#e8c88c;}
+.practice .split small {margin-inline-start:auto}
+.practice .split button {min-height:36px; width:36px; background:#ffffff0d;}
+.practice .boardStage {width:min(100%,max(245px,calc(96dvh - 302px))); margin:auto;}
+.drillTurn,.drillActions,.compareMoves {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.drillTurn {font-size:14px; color:#ede7db;}
+.drillTurn strong {color:#f6d598;}
+.compareMoves>div {flex:1; min-width:0; padding:9px 12px; border-radius:12px; background:#0003; }
+.compareMoves>div+div {background:#669e7433;}
+.practice small {color:#c5cdbf; font-size:12px;}
+.compareMoves bdi {display:flex;align-items:center;justify-content:space-between;font:600 17px var(--face);flex-wrap:wrap;}
+.compareMoves span {color:#f6d598;}
+.compareMoves>div+div span {color:#b5e4ac;}
+.drillActions button {flex:1; padding:8px; font-size:13px}
+.drillActions:empty {display:none;}

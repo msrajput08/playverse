@@ -213,6 +213,17 @@ export function Appearance({ settings, set, close }) {
           </label>
         ),
       )}
+      <label className="split premoveSetting">
+        <span>
+          {t("Premove")}
+          <small>{t("Queue one move during your opponent’s turn.")}</small>
+        </span>
+        <input
+          type="checkbox"
+          checked={!!settings.premoves}
+          onChange={() => set({ ...settings, premoves: !settings.premoves })}
+        />
+      </label>
       <button className="primary" onClick={close}>
         {t("Done")}
       </button>

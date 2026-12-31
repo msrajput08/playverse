@@ -1,3 +1,4 @@
+import { targets, resolvePremove } from "./premove";
 import { Trophy, X, ArrowRight, Equal } from "lucide-react";
 import { t } from "./locale";
 import { memo, useMemo, useState, useRef, useEffect, useId } from "react";
@@ -186,6 +187,7 @@ function ResultCard({ outcome, bottom }) {
 }
 export function Board({
   outcome,
+  premoveSide,
   game,
   flip,
   skin,
@@ -199,6 +201,10 @@ export function Board({
   hint = "",
   last,
 }) {
+  const ghost = useRef(null);
+  const [dropped, Dropped] = useState(null);
+  const [queued, Queue] = useState(null);
+  const [cancelled, Cancelled] = useState(false);
   const [selected, S] = useState(""),
     [promo, Promote] = useState(null),
     [drag, Drag] = useState(null),
@@ -239,10 +245,18 @@ export function Board({
   const [focus, Focus] = useState(52);
   const fen = game.fen(),
     turn = game.turn(),
+    staging = !open && !!premoveSide && premoveSide !== turn,
+    playable = open || staging,
+    player = staging ? premoveSide : turn,
     squares = useMemo(() => game.board().flat(), [game, fen]),
     legal = useMemo(
-      () => (selected ? game.moves({ square: selected, verbose: true }) : []),
-      [game, fen, selected],
+      () =>
+        !selected
+          ? []
+          : staging
+            ? targets(game, selected, player)
+            : game.moves({ square: selected, verbose: true }),
+      [game, fen, selected, player, staging],
     );
   const king = squares.findIndex((p) => p?.type === "k" && p.color === turn);
   const mate = outcome && outcome.winner !== "draw";
@@ -251,7 +265,42 @@ export function Board({
     Promote(null);
     Drag(null);
     dragStart.current = null;
-  }, [fen, flip, open]);
+    Cancelled(false);
+    if (dropped && dropped !== fen) Dropped(null);
+  }, [fen, flip, open, staging]);
+
+  function clearQueue() {
+    S("");
+    Promote(null);
+    Drag(null);
+    dragStart.current = null;
+    Queue(null);
+  }
+  useEffect(() => {
+    if (!queued) return;
+    if (!premoveSide || queued.side !== premoveSide) {
+      Queue(null);
+      return;
+    }
+    if (staging && fen === queued.fen) {
+      const escape = (e) => {
+        if (e.key === "Escape") clearQueue();
+      };
+      window.addEventListener("keydown", escape);
+      return () => window.removeEventListener("keydown", escape);
+    }
+    Queue(null);
+    if (open) {
+      const move = resolvePremove(game, last, queued);
+      if (move) play(move);
+      else Cancelled(true);
+    }
+  }, [queued, fen, open, staging, premoveSide]);
+  function submit(move) {
+    if (!staging) return play(move);
+    clearQueue();
+    Queue({ fen, side: player, move });
+  }
 
   const dimensional = three && ready && !failed;
   const cos = Math.cos((tilt * Math.PI) / 180);
@@ -271,7 +320,7 @@ export function Board({
         check: game.inCheck(),
         angle: tilt,
         hide0,
-        hide2,
+        hide2: hide2 || dropped === fen,
         fen,
       });
   }, [
@@ -288,23 +337,32 @@ export function Board({
     tilt,
     hide0,
     hide2,
+    dropped,
     fen,
     game,
   ]);
-  function tap(to, from = selected) {
-    if (!open || promo) return;
+  function tap(to, from = selected, dragged = false) {
+    if (!playable || promo) return;
+    if (queued) Queue(null);
+    Cancelled(false);
     const p = game.get(to);
-    if (p?.color === turn) {
+    if (p?.color === player) {
       S(from === to ? "" : to);
       return;
     }
     if (!from) return;
     const moves = (
-      from === selected ? legal : game.moves({ square: from, verbose: true })
+      from === selected
+        ? legal
+        : staging
+          ? targets(game, from, player)
+          : game.moves({ square: from, verbose: true })
     ).filter((m) => m.to === to);
     if (moves.length > 1) Promote(moves);
-    else if (moves.length) play(moves[0]);
-    else S("");
+    else if (moves.length) {
+      if (dragged && !staging) Dropped(moves[0].after);
+      submit(moves[0]);
+    } else S("");
   }
   function drop(e) {
     const d = dragStart.current;
@@ -319,7 +377,7 @@ export function Board({
       d.tapped && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5
         ? d.from
         : node.dataset.sq;
-    if (target !== d.from && d.piece) tap(target, d.from);
+    if (target !== d.from && d.piece) tap(target, d.from, true);
     else if (target === d.from) tap(target);
   }
   return (
@@ -336,6 +394,12 @@ export function Board({
               }
             : undefined
         }
+        onContextMenu={(e) => {
+          if (staging) {
+            e.preventDefault();
+            clearQueue();
+          }
+        }}
         onPointerUp={drop}
         onPointerCancel={() => {
           dragStart.current = null;
@@ -344,6 +408,17 @@ export function Board({
         onPointerMove={(e) => {
           const d = dragStart.current;
           if (d?.piece && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) {
+            // Once lifted, follow the pointer without rebuilding 64 squares.
+            if (d.moving) {
+              if (dimensional && table.current?.moveDrag(e.clientX, e.clientY))
+                return;
+              if (ghost.current) {
+                ghost.current.style.left = e.clientX + "px";
+                ghost.current.style.top = e.clientY + "px";
+                return;
+              }
+            }
+            d.moving = true;
             S(d.from);
             Drag({
               ...d,
@@ -363,6 +438,9 @@ export function Board({
             p = squares[i],
             target = legal.some((m) => m.to === sq);
           const classes = [
+            staging && (queued?.move.from === sq || queued?.move.to === sq)
+              ? "queued"
+              : "",
             mate && i === king ? "mated" : "",
             ((i % 8) + Math.floor(i / 8)) % 2 ? "dark" : "light",
             last && (last.from === sq || last.to === sq) ? "recent" : "",
@@ -377,10 +455,10 @@ export function Board({
               className={classes}
               key={sq}
               data-sq={sq}
-              tabIndex={open && j === focus ? 0 : -1}
+              tabIndex={playable && j === focus ? 0 : -1}
               onFocus={() => Focus(j)}
               onKeyDown={(e) => {
-                if (!open) return;
+                if (!playable) return;
                 if (e.key === "Escape") {
                   S("");
                   Promote(null);
@@ -409,14 +487,14 @@ export function Board({
                   : "")
               }
               onPointerDown={(e) => {
-                if (!open || !e.isPrimary || e.button !== 0) return;
+                if (!playable || !e.isPrimary || e.button !== 0) return;
                 board.current.setPointerCapture(e.pointerId);
                 const picked = dimensional
                   ? table.current?.hit(e.clientX, e.clientY)
                   : null;
                 const from =
                   picked &&
-                  (!p || game.get(picked)?.color === turn) &&
+                  (!p || game.get(picked)?.color === player) &&
                   !selected
                     ? picked
                     : sq;
@@ -424,7 +502,7 @@ export function Board({
                 dragStart.current = {
                   tapped: from !== sq,
                   from,
-                  piece: held?.color === turn ? held : null,
+                  piece: held?.color === player ? held : null,
                   x: e.clientX,
                   y: e.clientY,
                 };
@@ -450,7 +528,7 @@ export function Board({
               {p && !dimensional && drag?.from !== sq && (
                 <span
                   key={last?.to === sq ? last.from : ""}
-                  className={last?.to === sq ? "land" : ""}
+                  className={last?.to === sq && dropped !== fen ? "land" : ""}
                   style={{
                     "--dx":
                       last?.to === sq
@@ -475,6 +553,7 @@ export function Board({
         })}
         {drag && !dimensional && (
           <div
+            ref={ghost}
             className="lift"
             style={{ left: drag.x, top: drag.y, width: drag.size }}
           >
@@ -491,9 +570,9 @@ export function Board({
                     key={m.promotion}
                     autoFocus={m.promotion === "q"}
                     aria-label={names[m.promotion]}
-                    onClick={() => play(m)}
+                    onClick={() => submit(m)}
                   >
-                    <Piece type={m.promotion} color={turn} />
+                    <Piece type={m.promotion} color={player} />
                   </button>
                 ))}
               </div>
@@ -502,6 +581,27 @@ export function Board({
           </div>
         )}
       </div>
+      {premoveSide && (
+        <div className="queueBar" role="status">
+          {staging && queued ? (
+            <button type="button" onClick={clearQueue}>
+              {t("Premove")}{" "}
+              <bdi dir="ltr">
+                {queued.move.from} → {queued.move.to}
+                {queued.move.promotion?.toUpperCase()}
+              </bdi>
+              <X />
+              {t("Cancel")}
+            </button>
+          ) : cancelled ? (
+            t("Premove cancelled")
+          ) : staging ? (
+            t("Premove")
+          ) : (
+            t("Your move")
+          )}
+        </div>
+      )}
       {outcome && (
         <ResultCard
           key={fen}

@@ -456,6 +456,26 @@ export function makeTable(el, lost) {
   const observer = new ResizeObserver(resize);
   observer.observe(el);
   el.addEventListener("webglcontextlost", lost);
+  let lifted, dragFrame;
+  function positionDrag(mesh, x, y) {
+    const rect = latest.board.getBoundingClientRect();
+    mesh.position.set(
+      ((x - rect.left) / rect.width) * 8 - 4,
+      0.37,
+      ((y - rect.top) / rect.height) * 8 - 4,
+    );
+    mesh.userData.contact.position.set(mesh.position.x, 0.013, mesh.position.z);
+  }
+  function moveDrag(x, y) {
+    if (!lifted || disposed) return false;
+    positionDrag(lifted, x, y);
+    if (!dragFrame)
+      dragFrame = requestAnimationFrame(() => {
+        dragFrame = 0;
+        if (lifted && !disposed) renderer.render(scene, camera);
+      });
+    return true;
+  }
   function update(state) {
     latest = state;
     const {
@@ -492,6 +512,7 @@ export function makeTable(el, lost) {
     ].join("/");
     if (stamp === previous) return;
     previous = stamp;
+    lifted = null;
     const rotate = angle !== tilt;
     angle = tilt;
     cos = Math.cos((tilt * PI) / 180);
@@ -561,13 +582,8 @@ export function makeTable(el, lost) {
       sh.visible = true;
       sh.position.set(x, 0.014, z);
       if (drag?.from === s) {
-        const b = board.getBoundingClientRect();
-        mesh.position.set(
-          ((drag.x - b.left) / b.width) * 8 - 4,
-          0.37,
-          ((drag.y - b.top) / b.height) * 8 - 4,
-        );
-        sh.position.set(mesh.position.x, 0.013, mesh.position.z);
+        lifted = mesh;
+        positionDrag(mesh, drag.x, drag.y);
       } else if (animate && last.to === s)
         moving = { mesh, x, z, start: xy(last.from) };
     }
@@ -606,6 +622,7 @@ export function makeTable(el, lost) {
   const ray = new T.Raycaster();
   return {
     update,
+    moveDrag,
     hit(x, y) {
       const b = el.getBoundingClientRect();
       ray.setFromCamera(
@@ -622,6 +639,7 @@ export function makeTable(el, lost) {
     },
     dispose() {
       disposed = true;
+      cancelAnimationFrame(dragFrame);
       observer.disconnect();
       el.removeEventListener("webglcontextlost", lost);
       cancelAnimationFrame(raf);

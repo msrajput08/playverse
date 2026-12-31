@@ -1,3 +1,4 @@
+import { Practice } from "./Practice";
 import { t } from "./locale";
 import { useState, useEffect } from "react";
 import { Chess } from "chess.js";
@@ -7,6 +8,7 @@ import { search } from "./fish";
 // Scores from UCI are relative to the side on move. Keep all chart samples
 // relative to White so losses across alternating turns are comparable.
 export function Review({ history, game, setReview, review, side }) {
+  const [training, Train] = useState(null);
   const [run, Run] = useState(0),
     [points, Points] = useState([]),
     [error, ErrorMessage] = useState(false);
@@ -14,6 +16,7 @@ export function Review({ history, game, setReview, review, side }) {
     n = moves.length,
     fen = game.fen();
   useEffect(() => {
+    Train(null);
     Points([]);
     ErrorMessage(false);
     if (!run) return;
@@ -81,6 +84,14 @@ export function Review({ history, game, setReview, review, side }) {
     .sort((a, b) => b.loss - a.loss);
   const byIndex = review !== null && points[review] ? review : swings[0]?.i;
   const move = moves[byIndex];
+  const practice = swings.map((s) => s.i);
+  if (move && (!side || move.color === side) && review !== null)
+    practice.splice(
+      0,
+      practice.length,
+      byIndex,
+      ...practice.filter((i) => i !== byIndex),
+    );
   const chart = points
     .map((p, i) =>
       [(i / n) * 300, 30 - Math.tanh(p.value / 500) * 28].join(","),
@@ -104,28 +115,59 @@ export function Review({ history, game, setReview, review, side }) {
         <button onClick={() => Run(run + 1)}>Retry analysis</button>
       ) : (
         <>
-          <svg
-            className="graph"
-            viewBox="0 0 300 60"
-            role="img"
-            aria-label="Estimated advantage. Above the middle favors White."
-          >
-            <path d="M0 30H300" stroke="#717485" strokeDasharray="3 3" />
-            <polyline
-              fill="none"
-              stroke="var(--accent)"
-              strokeWidth="2"
-              points={chart}
-            />
-            {review !== null && (
-              <path
-                d={"M" + (review * 300) / n + " 0v60"}
-                stroke="white"
-                opacity=".7"
+          <div className="timeline">
+            <svg
+              className="graph"
+              preserveAspectRatio="none"
+              viewBox="0 0 300 60"
+              role="img"
+              aria-label="Estimated advantage. Above the middle favors White."
+            >
+              <path d="M0 30H300" stroke="#717485" strokeDasharray="3 3" />
+              <polyline
+                fill="none"
+                stroke="var(--accent)"
+                strokeWidth="2"
+                points={chart}
+              />
+              {review !== null && (
+                <path
+                  d={"M" + (review * 300) / n + " 0v60"}
+                  stroke="white"
+                  opacity=".7"
+                />
+              )}
+            </svg>
+            {ready && (
+              <input
+                type="range"
+                min={0}
+                max={n}
+                value={review ?? n}
+                aria-label={t("Game review")}
+                onChange={(e) =>
+                  setReview(+e.target.value === n ? null : +e.target.value)
+                }
               />
             )}
-          </svg>
+          </div>
           <small>Stockfish estimate · White above the line</small>
+          {ready && practice.length > 0 && (
+            <button
+              className="primary practiceStart"
+              onClick={() => Train(practice)}
+            >
+              {t("Move practice")} · {practice.length}
+            </button>
+          )}
+          {ready && training && (
+            <Practice
+              indices={training}
+              moves={moves}
+              points={points}
+              close={() => Train(null)}
+            />
+          )}
           {ready &&
             (move ? (
               <button className="turning" onClick={() => setReview(byIndex)}>

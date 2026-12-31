@@ -144,6 +144,9 @@ export default function Online({
   );
   const link = invite ? shareBase + local(3) + "#invite=" + invite : "";
   const scroll = useRef();
+  const failures = useRef(0);
+  const clockAnchor = useRef(0);
+  const historyCache = useRef(null);
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [m?.moves.length]);
@@ -155,7 +158,12 @@ export default function Online({
     // A clock poll should never cost the player a network round trip.
     if (
       busy.current &&
-      !(op === "move" && busy.current.op === "poll" && !queued.current)
+      !(
+        op !== "poll" &&
+        current.current &&
+        busy.current.op === "poll" &&
+        !queued.current
+      )
     ) {
       if (op !== "poll" && !pending && !queued.current) {
         queued.current = [op, extra];
@@ -177,6 +185,7 @@ export default function Online({
         ...extra,
       });
       if (stale.current || busy.current !== request) return;
+      failures.current = 0;
       E("");
       if (response.same) {
         const fresh = {
@@ -186,8 +195,15 @@ export default function Online({
           received: Date.now(),
         };
         current.current = fresh;
-        Set(fresh);
-        return;
+        // The countdown ticks independently. Only redraw on real changes.
+        if (
+          fresh.chat !== old.chat ||
+          Math.abs(fresh.received - fresh.elapsed - clockAnchor.current) > 180
+        ) {
+          clockAnchor.current = fresh.received - fresh.elapsed;
+          Set(fresh);
+        }
+        return response.watching;
       }
       I(response.invite || null);
       if (op === "invite") {
@@ -198,12 +214,18 @@ export default function Online({
       if (response.id) {
         if (old && !old.result && response.reason?.startsWith("Checkmate"))
           sound("mate");
-        else if (old && response.moves.length > old.moves.length) sound("move");
+        else if (
+          old &&
+          op !== "move" &&
+          response.moves.length > old.moves.length
+        )
+          sound("move");
         const updated = {
           ...response,
           chat: newestChat(current.current?.chat, response.chat),
           received: Date.now(),
         };
+        clockAnchor.current = updated.received - updated.elapsed;
         current.current = updated;
         Set(updated);
         if (!old) {
@@ -215,12 +237,14 @@ export default function Online({
         if (response.result && !old?.result) refresh();
       }
     } catch (e) {
-      if (!stale.current && busy.current === request)
+      if (!stale.current && busy.current === request) {
+        if (op === "poll") failures.current++;
         E(
           e.name === "TimeoutError"
             ? "Connection timed out. Check your connection and retry."
             : e.message,
         );
+      }
     } finally {
       if (busy.current !== request) return;
       if (op === "move") Preview(null);
@@ -242,19 +266,61 @@ export default function Online({
   const live = !!m && !m.result;
   useEffect(() => {
     lock(waiting || live || pending);
-    if (!live && !waiting) return;
-    const poll = setInterval(
-      () => send("poll"),
-      waiting ? 2000 : m?.mode === "bullet" ? 700 : 1200,
-    );
-    return () => {
-      clearInterval(poll);
-    };
   }, [live, waiting, pending]);
-  const g = useMemo(() => {
-    const board = new Chess();
-    for (let v of m?.moves || []) board.move(fromMove(v));
-    if (m)
+  useEffect(() => {
+    if ((!live && !waiting) || pending) return;
+    const opponent = live && m.fen.split(" ")[1] !== m.color;
+    let closed = false,
+      timer;
+    function schedule(delay) {
+      clearTimeout(timer);
+      if (!closed) timer = setTimeout(sync, delay);
+    }
+    async function sync() {
+      if (closed) return;
+      const watching = await send("poll", {
+        watch: opponent && !document.hidden,
+      });
+      if (closed) return;
+      const delay = failures.current
+        ? Math.min(5000, 500 * 2 ** Math.min(failures.current, 4))
+        : document.hidden
+          ? 3000
+          : waiting
+            ? 1100
+            : !opponent
+              ? 1100
+              : watching
+                ? 45
+                : 350;
+      schedule(delay);
+    }
+    const wake = () => schedule(document.hidden ? 3000 : 0);
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
+    schedule(document.hidden ? 3000 : opponent ? 60 : waiting ? 650 : 900);
+    return () => {
+      closed = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
+    };
+  }, [live, waiting, pending, m?.id, m?.version]);
+  // Keep live rendering independent of game length. Rebuild the full PGN
+  // only for a finished game, or if a reconnect replaces the move prefix.
+  const position = useMemo(() => {
+    const prev = historyCache.current;
+    const append =
+      m &&
+      !m.result &&
+      prev?.id === m.id &&
+      prev.moves.length <= m.moves.length &&
+      prev.moves.every((v, i) => v.lan === m.moves[i]);
+    const board = append ? new Chess(prev.board.fen()) : new Chess();
+    const moves = append ? [...prev.moves] : [];
+    for (let i = moves.length; i < (m?.moves.length || 0); i++)
+      moves.push(board.move(fromMove(m.moves[i])));
+    if (m?.result)
       board.header(
         "White",
         m.white,
@@ -263,17 +329,14 @@ export default function Online({
         "Event",
         "Playverse " + m.mode,
         "Result",
-        m.result === "draw"
-          ? "1/2-1/2"
-          : m.result === "w"
-            ? "1-0"
-            : m.result === "b"
-              ? "0-1"
-              : "*",
+        m.result === "draw" ? "1/2-1/2" : m.result === "w" ? "1-0" : "0-1",
       );
-    return board;
-  }, [m?.id, m?.moves?.length, m?.result]);
-  const moveList = useMemo(() => g.history({ verbose: true }), [g]);
+    return { id: m?.id, board, moves };
+  }, [m?.id, m?.moves?.length, m?.result, m?.fen]);
+  useEffect(() => {
+    historyCache.current = position;
+  }, [position]);
+  const { board: g, moves: moveList } = position;
   if (!m)
     return (
       <>
@@ -488,11 +551,22 @@ export default function Online({
               again: lobby,
             }
           }
+          premoveSide={
+            settings.premoves &&
+            live &&
+            !pending &&
+            !preview &&
+            !confirm &&
+            m.color
+          }
           open={allowed && !preview}
           play={(v) => {
             if (busy.current && busy.current.op !== "poll") return;
             const board = new Chess(g.fen());
-            Preview({ board, move: board.move(v) });
+            const move = board.move(v);
+            if (!move.san.endsWith("#"))
+              sound(move.captured ? "capture" : "move");
+            Preview({ board, move });
             send("move", { from: v.from, to: v.to, promotion: v.promotion });
           }}
         />
@@ -510,7 +584,7 @@ export default function Online({
               : m.result === m.color
                 ? t("You won")
                 : t("You lost")
-            : g.turn() === m.color
+            : !preview && g.turn() === m.color
               ? t("Your move")
               : t("Opponent’s move")}
         </h2>

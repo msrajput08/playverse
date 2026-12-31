@@ -255,3 +255,18 @@ test("public guest bridge never forwards an account", async () => {
   );
   assert.equal((await post(base, "save", seat)).status, 403);
 });
+test("match watch delivers the opponent move and preserves seat checks", async () => {
+  const { send, pair } = setup();
+  const { w, b, game } = await pair();
+  const poll = { game, version: 0, watch: true };
+  await send("c", "poll", poll, 404);
+  const own = await send(w, "poll", poll);
+  assert.equal(own.watching, false);
+  const waiting = send(b, "poll", poll);
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  await send(w, "move", { game, from: "e2", to: "e4", version: 0 });
+  const update = await waiting;
+  assert.equal(update.version, 1);
+  assert.deepEqual(update.moves, ["e2e4"]);
+  assert.equal(update.color, "b");
+});

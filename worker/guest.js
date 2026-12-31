@@ -27,6 +27,7 @@ export async function publicGuest(request, db, handle) {
     new Request(request.url, {
       method: "POST",
       headers: safe,
+      signal: request.signal,
       body: await request.text(),
     }),
     db,

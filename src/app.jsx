@@ -390,6 +390,17 @@ function Local({
           }
           {...settings}
           flip={flip}
+          premoveSide={
+            settings.premoves &&
+            started &&
+            bot &&
+            !ask &&
+            !over &&
+            !paused &&
+            !err &&
+            review === null &&
+            side
+          }
           open={
             !over &&
             !thinking &&

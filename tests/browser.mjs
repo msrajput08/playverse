@@ -87,7 +87,7 @@ try {
   await Promise.all([a, b].map((p) => p.locator(".clock").first().waitFor()));
   const [w, black] =
     (await a.locator("h2").textContent()) === "Your move" ? [a, b] : [b, a];
-  await move(w, "e2", "e4");
+  await w.locator("[data-sq=e2]").dragTo(w.locator("[data-sq=e4]"));
   await black.getByRole("heading", { name: "Your move" }).waitFor();
   await move(black, "c7", "c5");
   await w.locator('[data-sq=c5][aria-label="c5 black Pawn"]').waitFor();

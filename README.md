@@ -49,3 +49,10 @@ The public Cloudflare static site and managed game Worker have distinct deployme
 * [Analytics, privacy, release and verification](docs/operations.md)
 * [Embedding and host messages](docs/widget.md)
 * [Portal builds and submission checks](docs/portals.md)
+
+### Fast play and practice
+
+- Enable **Appearance → Premove** to queue one move while a computer or online opponent thinks. Select a piece and destination or drag. The blue squares show the queued move. Cancel with Escape, right click or the cancel button. The move only runs if legal after the very next reply. Premoves default to off and are never persisted across reloads.
+- After a finished game select **Analyze game → Move practice**. Stockfish ranks turning points. Drag the analysis chart to choose another position. Practice uses an independent board, and estimates are from the side making the retry. M indicates a forced mate in the engine search.
+- Active online boards use bounded HTTP long polling on the existing Worker and D1. A waiting opponent gets up to five indexed reads per request, with longer intervals on slow turns. Background tabs check less often. The server retains control over clocks, results and move validation. Account for higher database reads when monitoring usage. Held polls include intentional wait time in API duration stats.
+- After running *npm run build*, run *node tests/latency.mjs* to measure ten moves between two Chromium seats. Set CHROME_PATH if using a custom browser binary. The benchmark uses a local database, intercepts network requests and measures the frame after the remote board updates. It does not measure real internet latency.
