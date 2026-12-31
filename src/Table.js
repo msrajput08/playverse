@@ -1,3 +1,4 @@
+import { paths } from "./motion";
 // One unit per square. Orthographic projection keeps every rank the same
 // width so the WebGL board and the accessible DOM board share hit targets.
 import * as T from "three";
@@ -243,11 +244,9 @@ function shape(type) {
     groups.map((a) => mergeGeometries(a)),
     true,
   );
-  g.scale(
-    type === "p" ? 0.8 : 1,
-    type === "p" ? 0.8 : 0.92,
-    type === "p" ? 0.8 : 1,
-  );
+  // Leave a visible gutter between neighbouring bases and behind pawns.
+  const width = type === "p" ? 0.71 : 0.86;
+  g.scale(width, type === "p" ? 0.69 : 0.78, width);
   return g;
 }
 function canvasTexture(w, h, draw) {
@@ -266,7 +265,7 @@ function grain(seed) {
     const rand = () =>
       (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
     for (let x = 0; x < w; x++) {
-      const line = rand() * 16;
+      const line = rand() * 10;
       for (let y = 0; y < h; y++) {
         const u =
           x +
@@ -276,7 +275,7 @@ function grain(seed) {
           v =
             222 +
             line +
-            10 * Math.sin(u * 1.3) +
+            6 * Math.sin(u * 1.3) +
             7 * Math.sin(u * 0.37) +
             12 * rand();
         img.data[k] = img.data[k + 1] = img.data[k + 2] = v;
@@ -297,7 +296,6 @@ export function makeTable(el, lost) {
     camera = new T.OrthographicCamera();
   let raf,
     previous = "",
-    frame = 0,
     lastFen,
     prevFlip,
     angle,
@@ -306,6 +304,9 @@ export function makeTable(el, lost) {
     disposed = false,
     latest;
   renderer.shadowMap.enabled = true;
+  // Cache the static shadow pass during travel. The contact disc follows
+  // the piece each frame and the full shadow returns on landing.
+  renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio * 1.15, 1.5));
   const mats = [],
@@ -376,10 +377,8 @@ export function makeTable(el, lost) {
       c.fillStyle = "#f8da9e";
       for (let i = 0; i < 8; i++) {
         const u = (w * (0.865 + i)) / 8.73;
-        for (const edge of [w * 0.0195, w * 0.9805]) {
-          c.fillText((flip ? "HGFEDCBA" : "ABCDEFGH")[i], u, edge);
-          c.fillText(String(flip ? i + 1 : 8 - i), edge, u);
-        }
+        c.fillText((flip ? "HGFEDCBA" : "ABCDEFGH")[i], u, w * 0.9805);
+        c.fillText(String(flip ? i + 1 : 8 - i), w * 0.0195, u);
       }
     });
     maps.push(labels);
@@ -440,7 +439,7 @@ export function makeTable(el, lost) {
     m.castShadow = true;
     m.receiveShadow = true;
     m.userData.contact = make(
-      new T.PlaneGeometry(1.14, 1.14).rotateX(-PI / 2),
+      new T.PlaneGeometry(0.96, 0.96).rotateX(-PI / 2),
       shade,
       0,
       0.014,
@@ -457,6 +456,7 @@ export function makeTable(el, lost) {
   observer.observe(el);
   el.addEventListener("webglcontextlost", lost);
   let lifted, dragFrame;
+  const flights = new Map();
   function positionDrag(mesh, x, y) {
     const rect = latest.board.getBoundingClientRect();
     mesh.position.set(
@@ -487,13 +487,10 @@ export function makeTable(el, lost) {
       squares,
       drag,
       last,
-      turn,
-      check,
       angle: tilt,
       hide0,
       hide2,
       fen,
-      board,
     } = state;
     const stamp = [
       skin,
@@ -547,32 +544,46 @@ export function makeTable(el, lost) {
       (s.charCodeAt(0) - 100.5) * (flip ? -1 : 1),
       (4.5 - Number(s[1])) * (flip ? -1 : 1),
     ];
-    const animate =
-      !hide2 &&
-      last &&
-      lastFen &&
-      lastFen !== fen &&
-      prevFlip === flip &&
-      !matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let moving = null,
-      n = 0;
+    if (
+      hide2 ||
+      prevFlip !== flip ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      flights.clear();
+    else if (lastFen !== fen) {
+      if (last?.before !== lastFen) flights.clear();
+      else
+        for (const path of paths(last, state.dragged)) {
+          flights.delete(path.from);
+          flights.set(path.to, { ...path, origin: xy(path.from), time: null });
+        }
+    }
+    const moving = [];
+    const heightScale = Math.min(1, (0.56 * cos) / sin);
+    let n = 0;
     for (let j = 0; j < 64; j++) {
       const i = flip ? 63 - j : j,
         p = squares[i],
         s = "abcdefgh"[i % 8] + (8 - Math.floor(i / 8));
       const tile = tiles[j];
       tile.material.color.set(((j % 8) + Math.floor(j / 8)) % 2 ? dark : light);
-      if (p?.type === "k" && p.color === turn && check)
-        tile.material.color.set("#cc5555");
-      else if (selected === s) tile.material.color.set("#e6b14b");
+      if (selected === s)
+        tile.material.color.lerp(new T.Color("#92c7ac"), 0.72);
       else if (hint.includes(s)) tile.material.color.set("#9ac5ae");
       else if (last?.from === s || last?.to === s)
         tile.material.color.lerp(new T.Color("#f5c956"), 0.55);
-      if (!p) continue;
+      if (!p) {
+        flights.delete(s);
+        continue;
+      }
       const mesh = pieces[n++];
       mesh.userData.square = s;
       mesh.visible = true;
       mesh.geometry = shapes[p.type];
+      // Limit overlap on steeper saved camera settings. Keep the square and
+      // raycast coordinate systems identical at every angle.
+      mesh.scale.y = heightScale;
+      mesh.userData.contact.scale.setScalar(p.type === "p" ? 0.84 : 1);
       mesh.material[0] = p.color === "w" ? ivory : onyx;
       mesh.rotation.y =
         p.type === "n" ? (p.color === "w" ? 0.35 : PI + 0.35) : 0;
@@ -581,29 +592,29 @@ export function makeTable(el, lost) {
       const sh = mesh.userData.contact;
       sh.visible = true;
       sh.position.set(x, 0.014, z);
+      mesh.castShadow = !(drag?.from === s || flights.has(s));
       if (drag?.from === s) {
         lifted = mesh;
         positionDrag(mesh, drag.x, drag.y);
-      } else if (animate && last.to === s)
-        moving = { mesh, x, z, start: xy(last.from) };
+        flights.delete(s);
+      } else if (flights.has(s))
+        moving.push({ mesh, x, z, flight: flights.get(s) });
     }
+    renderer.shadowMap.needsUpdate = true;
     prevFlip = flip;
     lastFen = fen;
-    const start = performance.now();
     function draw(t) {
       if (disposed) return;
-      if (moving) {
-        const {
-            mesh,
-            x,
-            z,
-            start: [x0, z0],
-          } = moving,
-          f = Math.min(1, Math.max(0, t - start) / 110),
-          v = f * f * (3 - 2 * f);
+      for (const { mesh, x, z, flight } of moving) {
+        if (!flights.has(flight.to)) continue;
+        flight.time ??= t;
+        const [x0, z0] = flight.origin;
+        const f = Math.min(1, Math.max(0, t - flight.time) / flight.duration);
+        // Smooth acceleration, with a shallow arc and soft deceleration.
+        const v = 1 - (1 - f) ** 3 * (1 + 2.5 * f);
         mesh.position.set(
           x0 + (x - x0) * v,
-          0.01 + 0.36 * Math.sin(f * PI),
+          0.01 + 0.12 * Math.sin(v * PI),
           z0 + (z - z0) * v,
         );
         mesh.userData.contact.position.set(
@@ -611,8 +622,14 @@ export function makeTable(el, lost) {
           0.013,
           mesh.position.z,
         );
-        if (f < 1) raf = requestAnimationFrame(draw);
+        if (f === 1) {
+          mesh.castShadow = true;
+          renderer.shadowMap.needsUpdate = true;
+          flights.delete(flight.to);
+        }
       }
+      if (moving.some((m) => flights.has(m.flight.to)))
+        raf = requestAnimationFrame(draw);
       renderer.render(scene, camera);
     }
     cancelAnimationFrame(raf);

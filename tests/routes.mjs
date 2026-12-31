@@ -4,6 +4,8 @@ import worker from "../dist/server/index.js";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { codes, entry, slugs, origin } from "../src/catalog.js";
+let dropAck = false,
+  attempts = 0;
 const db = database(),
   errors = [];
 const browser = await chromium.launch({
@@ -52,6 +54,18 @@ async function tab(width) {
         }),
         { DB: db },
       );
+      if (
+        req.method() === "POST" &&
+        req.postDataJSON()?.op === "move" &&
+        resp.ok
+      ) {
+        attempts++;
+        assert.ok(Number.isInteger(req.postDataJSON().version));
+        if (dropAck) {
+          dropAck = false;
+          return route.abort("failed");
+        }
+      }
       return route.fulfill({
         status: resp.status,
         headers: Object.fromEntries(resp.headers),
@@ -161,6 +175,13 @@ try {
     for (const sq of [lan.slice(0, 2), lan.slice(2)])
       await p.locator("[data-sq=" + sq + "]").click();
   }
+  await black.context().setOffline(true);
+  await black.locator(".matchStatus").getByText("Offline").waitFor();
+  await black.context().setOffline(false);
+  await black
+    .locator(".matchStatus")
+    .getByText("Live", { exact: true })
+    .waitFor();
   let release;
   const rejected = new Promise((resolve) => (release = resolve));
   const rejectOnce = async (route) => {
@@ -188,8 +209,13 @@ try {
   await black.keyboard.press("Escape");
   await black.locator(".queueBar button").waitFor({ state: "hidden" });
   await stage("e7", "e5");
+  // Lose the reply after commit. The client should confirm by ply, even if
+  // the opponent's premove has landed before the full state is fetched.
+  dropAck = true;
   await move(white, "f2f3");
   await white.locator('[aria-label="e5 black Pawn"]').waitFor();
+  await white.locator(".matchStatus").getByText("Move confirmed").waitFor();
+  assert.equal(attempts, 2);
   await stage("a7", "b6");
   await move(white, "g2g4");
   await black.getByText("Premove cancelled", { exact: true }).waitFor();
@@ -204,6 +230,15 @@ try {
       p === white ? /You lost/ : /You won/,
     );
     assert.equal(await p.locator(".chat input").count(), 0);
+    await p
+      .locator(".finish")
+      .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const frame = await p.locator(".boardFrame").boundingBox(),
+      card = await p.locator(".finish").boundingBox();
+    assert.ok(
+      Math.abs(frame.y + frame.height / 2 - card.y - card.height / 2) < 1,
+    );
+    assert.ok(card.width < frame.width);
     await p.locator(".boardStage").screenshot({
       path: p === a ? "/tmp/mate-phone.png" : "/tmp/mate-large.png",
     });
@@ -230,13 +265,51 @@ try {
   for (const sq of ["f2", "f3", "e7", "e5", "g2", "g4", "d8", "h4"])
     await a.locator("[data-sq=" + sq + "]").click();
   await a.locator(".finish").getByText("शह और मात", { exact: true }).waitFor();
+  await a
+    .locator(".finish")
+    .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   await a.locator(".boardStage").screenshot({ path: "/tmp/hindi-mate.png" });
   await a.locator(".again").click();
   assert.equal(await a.locator(".finish").count(), 0);
   assert.equal(await a.locator('[aria-label="f2 white Pawn"]').count(), 1);
   await a.locator("[data-sq=e2]").dragTo(a.locator("[data-sq=e4]"));
   await a.locator('[aria-label="e4 white Pawn"]').waitFor();
-  assert.equal(await a.locator("[data-sq=e4] .land").count(), 0);
+  assert.equal(
+    await a
+      .locator("[data-sq=e4] span")
+      .evaluate((el) => el.getAnimations().length),
+    0,
+  );
+  // Observe actual animation creation inside the document. A real drag should
+  // not replay the path, and a tap should not restart on the next selection.
+  await a.evaluate(() => {
+    window.travel = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      const animation = animate.apply(this, args);
+      if (this.matches("[data-sq] > span"))
+        window.travel.push([
+          this.parentNode.dataset.sq,
+          animation.effect.getTiming().duration,
+        ]);
+      return animation;
+    };
+  });
+  for (const sq of ["d7", "d5", "f1", "b5"])
+    await a.locator("[data-sq=" + sq + "]").click();
+  await a.locator(".check[data-sq=e8]").waitFor();
+  await a.locator(".checkLabel").waitFor();
+  await a.locator("[data-sq=c7]").click();
+  assert.deepEqual(await a.evaluate(() => window.travel), [
+    ["d5", 162],
+    ["b5", 208],
+  ]);
+  await a.emulateMedia({ reducedMotion: "reduce" });
+  await a.locator("[data-sq=c6]").click();
+  await a.locator("[data-sq=c6][aria-label='c6 black Pawn']").waitFor();
+  assert.equal(await a.locator(".check").count(), 0);
+  assert.equal(await a.evaluate(() => window.travel.length), 2);
+
   assert.deepEqual(errors, []);
   console.log("Passed guest matchmaking, typed messages, mute and report");
 } finally {

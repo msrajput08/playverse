@@ -226,6 +226,7 @@ main {
 .boardArea {
   min-width: 0;
   width: 100%;
+  align-self: start;
 }
 .squares {
   display: grid;
@@ -270,14 +271,40 @@ main {
   color: var(--deep);
 }
 .squares button.recent {
-  box-shadow: inset 0 0 0 90px #f8ef4280;
+  box-shadow: inset 0 0 0 90px #ffcf5478;
 }
 .squares button.selected {
-  background: #c9db55;
+  background: #91cbb0;
+  box-shadow: inset 0 0 0 2px #195a4288;
 }
-.squares button.check {
-  background: radial-gradient(#ff423e, #c64845);
+.squares button.check::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+  background: radial-gradient(transparent 42%, #ff981666 71%, transparent 74%);
+  box-shadow: inset 0 0 0 2px #ffe5a2, inset 0 0 0 3px #9c4907aa, 0 0 9px #bc4f077d;
 }
+.squares button.check:not(.queued)::before {
+  content: "!";
+  position: absolute;
+  top: 1%;
+  right: 1%;
+  z-index: 3;
+  border-radius: 100%;
+  width: 30%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  font: 800 clamp(10px, 2.65cqw, 17px)/1 var(--face);
+  color: #39230d;
+  background: #ffdb88;
+  box-shadow: 0 1px 4px #3f1c0899;
+  pointer-events: none;
+}
+.squares button.mated.check:not(.queued)::before {content: "#";}
+.squares button.check span {z-index: 1;}
 .squares button.hint {
   box-shadow: inset 0 0 0 5px #06af9a;
 }
@@ -331,18 +358,6 @@ button .piece {
   pointer-events: none;
   transform: translate(-50%, -55%) scale(1.15);
   z-index: 10;
-}
-.land {
-  animation: land 0.095s ease-out;
-  z-index: 2;
-}
-@keyframes land {
-  from {
-    transform: translate(var(--dx), var(--dy));
-  }
-  to {
-    transform: none;
-  }
 }
 .seat {
   padding: 10px 0;
@@ -421,9 +436,6 @@ button .piece {
 .hide0 .squares small,
 .hide1 .squares i {
   display: none;
-}
-.hide2 .land {
-  animation: none;
 }
 .seat {
   padding: 12px 0;
@@ -1221,7 +1233,7 @@ input.urlBox {
 }
 .squares.sculpt {
   width: 90%;
-  margin: 9.68% auto 6.3%;
+  margin: 6.6% auto 6.3%;
   border-radius: 0;
   overflow: visible;
   box-shadow: none;
@@ -1266,7 +1278,7 @@ input.urlBox {
 .dialog input[type="range"] {
   width: 55%;
 }
-.finish .piece:last-child {
+.pieceFinish .piece:last-child {
   filter: drop-shadow(0 1px 1px #fff8);
 }
 .finish1 .piece:last-child {
@@ -1764,56 +1776,124 @@ nav button {
   position: relative;
   container-type: inline-size;
 }
+.boardFrame {
+  position: relative;
+  display: flow-root;
+  isolation: isolate;
+}
+.boardFrame .squares:not(.sculpt) {
+  box-shadow: 0 0 0 1px #b9976477, 0 0 0 5px #151b18, 0 12px 30px #030a075c;
+}
+.seat .checkLabel {
+  color: #ffdc98;
+  font-weight: 750;
+  letter-spacing: .03em;
+}
+.seat em.checkLabel {
+  border: 1px solid #ffce756b;
+  background: #f1ae3b1a;
+}
+.seat strong {min-width: 0; overflow-wrap: anywhere;}
+.seat .portrait, .seat .clock {flex: none;}
+.seat.hot .portrait {
+  box-shadow: 0 0 0 2px #eac385, 0 2px 9px #120c0466;
+}
+.seat .clock {
+  min-width: 4.1em;
+  text-align: center;
+  box-shadow: inset 0 1px #ffffff1f;
+}
 .finish {
   position: absolute;
-  inset: 6% 0 auto;
-  margin: auto;
-  width: min(91%, 356px);
-  z-index: 5;
-  border: 1px solid #eccd888f;
-  background: linear-gradient(120deg,#213b34,#111b20 85%);
-  padding: 14px 12px;
-  border-radius: 18px;
-  box-shadow: 0 8px 25px #05090866, inset 0 1px 0 #ffffff21;
-  color: #fffdf2;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(86%, 332px);
+  z-index: 6;
+  display: grid;
+  gap: clamp(9px, 3cqw, 14px);
+  padding: clamp(14px, 4cqw, 21px);
+  background: radial-gradient(ellipse at top, #374b3e 0, transparent 72%),
+    linear-gradient(140deg, #1c2a23, #101916);
+  border: 1px solid #f0d3a0a8;
+  border-radius: 20px;
+  box-shadow: 0 18px 44px #07120c85, inset 0 0 0 4px #ffffff06;
   text-align: center;
-  font-size: clamp(13px,4cqw,16px);
-  font-weight: 600;
+  color: #fff9eb;
 }
-.finish.low { top:auto; bottom:6%; }
+.laurel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #f6ce88;
+}
+.laurel svg {
+  width: clamp(28px, 8cqw, 36px);
+  height: auto;
+  stroke-width: 1.65;
+}
+.laurel i {
+  width: 22%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #edc68d9c);
+}
+.laurel i:last-child {transform: scaleX(-1);}
 .finish strong {
-  color:#f8d68d;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  gap:8px;
-  font: 700 clamp(20px,6cqw,29px) var(--face);
-  line-height: 1.1;
-  margin:0 28px 6px;
+  display: block;
+  font: 600 clamp(24px, 7.5cqw, 32px)/1.1 var(--face);
+  letter-spacing: -.02em;
 }
-.finish strong svg { width:1em; height:1em; }
+.outcomeText {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  gap: 7px;
+  font-weight: 600;
+  font-size: clamp(13px, 3.65cqw, 15px);
+}
+.winnerSide {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid #ffefd3b3;
+  background: #fff5dd;
+}
+.winnerSide.b {background: #0a0b0e;}
+.outcomeText bdi {
+  color: #ffdfaa;
+  background: #050f0b6b;
+  padding: 3px 10px;
+  border-radius: 18px;
+  font-variant-numeric: tabular-nums;
+}
 .finish .dismiss {
-  position:absolute; inset:4px 4px auto auto;
-  width:38px; min-height:38px; padding:0;
-  background:transparent; border:0; color:#fff;
+  position: absolute;
+  inset: 6px 6px auto auto;
+  width: 38px;
+  min-height: 38px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: #efe9d8;
 }
+.finish .dismiss svg {width: 19px;}
+.finish .dismiss:hover {background: #ffffff17;}
 .finish .again {
-  background: #f5d697;
-  color:#192121;
-  display:flex; gap:10px; margin:10px auto 0; width:auto;
-  min-height:40px; padding:7px 20px; border-radius:99px;
+  color: #231707;
+  border-radius: 12px;
+  background: linear-gradient(110deg, #f7d9a5, #e5b875);
+  min-height: 43px;
+  gap: 10px;
+  font-size: 15px;
 }
-.squares button.mated::after {
-  content:""; position:absolute; inset:0; border:3px solid #ff6558;
-  box-shadow:inset 0 0 12px #d51a1abf; pointer-events:none;
-}
-@container (width < 350px) {
-  .finish { padding:10px 5px; border-radius:12px; }
-  .finish .again {margin-top:6px; min-height:36px;}
-}
+.finish .again svg {width: 18px;}
 @media (prefers-reduced-motion: no-preference) {
-  .finish {animation:showResult .14s ease-out;}
-  @keyframes showResult {from {transform:translateY(5px) scale(.98)}}
+  .finish {animation: showResult .2s ease-out .16s both;}
+  @keyframes showResult {
+    from {opacity: 0; transform: translate(-50%, -46%) scale(.97);}
+  }
 }
 
 .chat {
@@ -1855,7 +1935,7 @@ nav button {
 .queueBar {display:flex; justify-content:center; align-items:center; min-height:38px; color:#b9dfff; font-size:13px; font-weight:700;}
 .queueBar button {border:1px solid #9bd6ff50; background:#17354a; color:#def2ff; font-size:13px; padding:5px 12px; min-height:35px; border-radius:22px;}
 .queueBar button svg {width:15px;}
-.squares.sculpt + .queueBar {position:relative; z-index:3;}
+.boardFrame + .queueBar {position:relative; z-index:3;}
 
 /* Scrub the evaluation graph and practise on an independent board. */
 .timeline {position:relative; min-width:0;}
@@ -1888,3 +1968,29 @@ nav button {
 .compareMoves>div+div span {color:#b5e4ac;}
 .drillActions button {flex:1; padding:8px; font-size:13px}
 .drillActions:empty {display:none;}
+
+/* Keep the live match state within reach on narrow boards. */
+.matchTools, .matchStatus, .matchStatus span {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+}
+.matchTools { justify-content:space-between; min-height:42px; }
+.matchTools .control {gap:6px; margin:0; margin-inline-start:auto}
+.matchTools .control button {padding:7px; }
+.matchStatus {
+  color:#a8dfc3; font:600 13px var(--face);
+  min-height:36px; max-width:100%;
+}
+.matchStatus span {gap:6px; flex-wrap:nowrap;}
+.matchStatus svg {width:16px; height:16px;}
+.matchStatus.warning {color:#ffd494;}
+.matchStatus button {
+  min-height:34px; font-size:12px; padding:4px 10px;
+  background:#ddab581a; border:1px solid #ffcb7336; color:inherit;
+}
+.seat .clock:has(.timePressure) {background:#ffd4cc; color:#681912; box-shadow:0 0 0 2px #da554e77;}
+.timePressure {display:inline-block; min-width:3.3ch; text-align:center;}
+.finish strong {overflow-wrap:anywhere;}
+@media(prefers-reduced-motion:no-preference){
+  .matchStatus .lucide-loader-circle {animation:reconnect 1.2s linear infinite;}
+  @keyframes reconnect { to { transform:rotate(360deg) } }
+}

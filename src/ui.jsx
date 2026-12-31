@@ -46,7 +46,13 @@ export function Seat({
       </div>
       <strong>
         {label}
-        {rating && <small>{rating}</small>}
+        {check && hot && clock !== undefined ? (
+          <small role="status" className="checkLabel">
+            {t("Check")}
+          </small>
+        ) : (
+          rating && <small>{rating}</small>
+        )}
       </strong>
       <span className="taken">
         {captured.map((m, i) => (
@@ -63,7 +69,7 @@ export function Seat({
         <em className="clock">{clock}</em>
       ) : (
         hot && (
-          <em>
+          <em className={check ? "checkLabel" : undefined} role="status">
             {check ? t("Check") : thinking ? t("Thinking…") : t("To move")}
           </em>
         )
@@ -147,10 +153,10 @@ export function Appearance({ settings, set, close }) {
             type="range"
             min="20"
             max="40"
-            value={settings.tilt ?? 32}
+            value={settings.tilt ?? 26}
             onChange={(e) => set({ ...settings, tilt: +e.target.value })}
           />
-          {settings.tilt ?? 32}°
+          {settings.tilt ?? 26}°
         </label>
       )}
       <h4>{t("Board")}</h4>
@@ -178,7 +184,9 @@ export function Appearance({ settings, set, close }) {
             onClick={() => set({ ...settings, style: i })}
           >
             <span
-              className={settings.three === false ? "" : "finish finish" + i}
+              className={
+                settings.three === false ? "" : "pieceFinish finish" + i
+              }
             >
               <Piece type="n" color="w" style={i} />
               <Piece type="q" color="b" style={i} />
@@ -341,14 +349,15 @@ let seat = "";
 try {
   if (!standalone) seat = localStorage.getItem("pv2-seat") || "";
 } catch {}
-export async function api(op, params = {}) {
+export async function api(op, params = {}, signal) {
   const res = await fetch(remote ? liveSite + "/api/guest" : "/api/play", {
     credentials: remote ? "omit" : "same-origin",
     method: "POST",
     signal:
-      typeof AbortSignal.timeout === "function"
+      signal ??
+      (typeof AbortSignal.timeout === "function"
         ? AbortSignal.timeout(12500)
-        : undefined,
+        : undefined),
     headers: {
       "Content-Type": "application/json",
       ...(remote && seat ? { "X-Playverse-Seat": seat } : {}),
@@ -364,7 +373,11 @@ export async function api(op, params = {}) {
   if (res.status >= 500)
     throw Error("Online service unavailable. Try again shortly.");
   const body = await res.json();
-  if (body.error) throw Error(body.error);
+  if (!res.ok || body.error)
+    throw Object.assign(
+      Error(body.error || res.statusText || "Request failed"),
+      { status: res.status },
+    );
   return body;
 }
 export const day = () => new Date().toISOString().slice(0, 10);

@@ -1,7 +1,16 @@
+import { paths } from "./motion";
 import { targets, resolvePremove } from "./premove";
 import { Trophy, X, ArrowRight, Equal } from "lucide-react";
 import { t } from "./locale";
-import { memo, useMemo, useState, useRef, useEffect, useId } from "react";
+import {
+  memo,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useRef,
+  useEffect,
+  useId,
+} from "react";
 const names = {
   k: "King",
   q: "Queen",
@@ -149,26 +158,13 @@ export function status(game) {
   return "";
 }
 
-function ResultCard({ outcome, bottom }) {
+function ResultCard({ outcome }) {
   const [hidden, Hide] = useState(false);
   if (hidden) return null;
-  const { winner, side, again, label } = outcome;
+  const { winner, side, again, label, reason } = outcome;
   const draw = winner === "draw";
   return (
-    <section className={"finish" + (bottom ? " low" : "")}>
-      <div role="status" aria-live="assertive" aria-atomic="true">
-        <strong>
-          {draw ? <Equal /> : <Trophy />}
-          {t(draw ? "Draw" : "Checkmate")}
-        </strong>
-        <div>
-          {!draw && <>{t(winner === "w" ? "White wins" : "Black wins")} · </>}
-          <bdi dir="ltr">
-            {draw ? "½ – ½" : winner === "w" ? "1 – 0" : "0 – 1"}
-          </bdi>
-          {side && !draw && " · " + t(side === winner ? "You won" : "You lost")}
-        </div>
-      </div>
+    <section className="finish">
       <button
         className="dismiss"
         aria-label={t("View board")}
@@ -177,6 +173,28 @@ function ResultCard({ outcome, bottom }) {
       >
         <X />
       </button>
+      <div className="laurel" aria-hidden="true">
+        <i />
+        {draw ? <Equal /> : <Trophy />}
+        <i />
+      </div>
+      <div role="status" aria-live="assertive" aria-atomic="true">
+        <strong>{t(reason || (draw ? "Draw" : "Checkmate"))}</strong>
+        <div className="outcomeText">
+          {draw ? (
+            reason && t("Draw")
+          ) : (
+            <>
+              <b className={"winnerSide " + winner} />
+              {t(winner === "w" ? "White wins" : "Black wins")}
+            </>
+          )}
+          {side && !draw && " · " + t(side === winner ? "You won" : "You lost")}
+          <bdi dir="ltr">
+            {draw ? "½ – ½" : winner === "w" ? "1 – 0" : "0 – 1"}
+          </bdi>
+        </div>
+      </div>
       {again && (
         <button className="again" onClick={again}>
           {label || t("Play again")} <ArrowRight />
@@ -188,13 +206,14 @@ function ResultCard({ outcome, bottom }) {
 export function Board({
   outcome,
   premoveSide,
+  reservePremove,
   game,
   flip,
   skin,
   style,
   open,
   three = true,
-  tilt = 32,
+  tilt = 26,
   hide0,
   hide2,
   play,
@@ -258,8 +277,12 @@ export function Board({
             : game.moves({ square: selected, verbose: true }),
       [game, fen, selected, player, staging],
     );
+  const inCheck = game.inCheck();
   const king = squares.findIndex((p) => p?.type === "k" && p.color === turn);
-  const mate = outcome && outcome.winner !== "draw";
+  const mate =
+    outcome &&
+    outcome.winner !== "draw" &&
+    (!outcome.reason || outcome.reason === "Checkmate");
   useEffect(() => {
     S("");
     Promote(null);
@@ -303,8 +326,38 @@ export function Board({
   }
 
   const dimensional = three && ready && !failed;
+  const previous = useRef({ fen, flip });
+  useLayoutEffect(() => {
+    const prior = previous.current;
+    previous.current = { fen, flip };
+    if (
+      dimensional ||
+      hide2 ||
+      prior.flip !== flip ||
+      prior.fen === fen ||
+      last?.before !== prior.fen ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    for (const { from, to, duration } of paths(last, dropped === fen)) {
+      const node = board.current.querySelector('[data-sq="' + to + '"] > span');
+      if (!node?.animate) continue;
+      const dx =
+        (flip ? -1 : 1) * (files.indexOf(from[0]) - files.indexOf(to[0])) * 100;
+      const dy = (flip ? -1 : 1) * (+to[1] - +from[1]) * 100;
+      // Animations live on the piece until landing. Selecting the next piece
+      // or receiving a server acknowledgement does not restart the flight.
+      node.animate(
+        [
+          { transform: "translate3d(" + dx + "%," + dy + "%,0)", zIndex: 4 },
+          { transform: "translate3d(0,0,0)", zIndex: 4 },
+        ],
+        { duration, easing: "cubic-bezier(.24,.08,.18,1)" },
+      );
+    }
+  }, [fen, flip, dimensional, hide2, dropped, last]);
   const cos = Math.cos((tilt * Math.PI) / 180);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (dimensional)
       table.current?.update({
         board: board.current,
@@ -316,11 +369,10 @@ export function Board({
         squares,
         drag,
         last,
-        turn,
-        check: game.inCheck(),
         angle: tilt,
         hide0,
-        hide2: hide2 || dropped === fen,
+        hide2,
+        dragged: dropped === fen,
         fen,
       });
   }, [
@@ -382,208 +434,195 @@ export function Board({
   }
   return (
     <div className="boardStage">
-      <div
-        ref={board}
-        className={"squares skin" + skin + (dimensional ? " sculpt" : "")}
-        style={
-          dimensional
-            ? {
-                aspectRatio: 1 / cos,
-                "--up": 10.75 / cos + "%",
-                "--extra": 17.75 / cos + "%",
-              }
-            : undefined
-        }
-        onContextMenu={(e) => {
-          if (staging) {
-            e.preventDefault();
-            clearQueue();
+      <div className="boardFrame">
+        <div
+          ref={board}
+          className={"squares skin" + skin + (dimensional ? " sculpt" : "")}
+          style={
+            dimensional
+              ? {
+                  aspectRatio: 1 / cos,
+                  "--up": 10.75 / cos + "%",
+                  "--extra": 17.75 / cos + "%",
+                }
+              : undefined
           }
-        }}
-        onPointerUp={drop}
-        onPointerCancel={() => {
-          dragStart.current = null;
-          Drag(null);
-        }}
-        onPointerMove={(e) => {
-          const d = dragStart.current;
-          if (d?.piece && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) {
-            // Once lifted, follow the pointer without rebuilding 64 squares.
-            if (d.moving) {
-              if (dimensional && table.current?.moveDrag(e.clientX, e.clientY))
-                return;
-              if (ghost.current) {
-                ghost.current.style.left = e.clientX + "px";
-                ghost.current.style.top = e.clientY + "px";
-                return;
-              }
+          onContextMenu={(e) => {
+            if (staging) {
+              e.preventDefault();
+              clearQueue();
             }
-            d.moving = true;
-            S(d.from);
-            Drag({
-              ...d,
-              x: e.clientX,
-              y: e.clientY,
-              size: board.current.offsetWidth / 8,
-            });
-          }
-        }}
-      >
-        {three && !failed && (
-          <canvas ref={canvas} aria-hidden="true" className="studio" />
-        )}
-        {squares.map((_, j) => {
-          const i = flip ? 63 - j : j,
-            sq = square(i),
-            p = squares[i],
-            target = legal.some((m) => m.to === sq);
-          const classes = [
-            staging && (queued?.move.from === sq || queued?.move.to === sq)
-              ? "queued"
-              : "",
-            mate && i === king ? "mated" : "",
-            ((i % 8) + Math.floor(i / 8)) % 2 ? "dark" : "light",
-            last && (last.from === sq || last.to === sq) ? "recent" : "",
-            hint.includes(sq) ? "hint" : "",
-            selected === sq ? "selected" : "",
-            p?.type === "k" && p.color === turn && game.inCheck()
-              ? "check"
-              : "",
-          ].join(" ");
-          return (
-            <button
-              className={classes}
-              key={sq}
-              data-sq={sq}
-              tabIndex={playable && j === focus ? 0 : -1}
-              onFocus={() => Focus(j)}
-              onKeyDown={(e) => {
-                if (!playable) return;
-                if (e.key === "Escape") {
-                  S("");
-                  Promote(null);
+          }}
+          onPointerUp={drop}
+          onPointerCancel={() => {
+            dragStart.current = null;
+            Drag(null);
+          }}
+          onPointerMove={(e) => {
+            const d = dragStart.current;
+            if (d?.piece && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) {
+              // Once lifted, follow the pointer without rebuilding 64 squares.
+              if (d.moving) {
+                if (
+                  dimensional &&
+                  table.current?.moveDrag(e.clientX, e.clientY)
+                )
+                  return;
+                if (ghost.current) {
+                  ghost.current.style.left = e.clientX + "px";
+                  ghost.current.style.top = e.clientY + "px";
                   return;
                 }
-                const d = {
-                  ArrowLeft: -1,
-                  ArrowRight: 1,
-                  ArrowUp: -8,
-                  ArrowDown: 8,
-                }[e.key];
-                if (!d) return;
-                e.preventDefault();
-                if ((j % 8 === 0 && d === -1) || (j % 8 === 7 && d === 1))
-                  return;
-                board.current
-                  .querySelectorAll("[data-sq]")
-                  [j + d]?.focus({ preventScroll: true });
-              }}
-              aria-label={
-                sq +
-                (p
-                  ? " " +
-                    (p.color === "w" ? "white " : "black ") +
-                    names[p.type]
-                  : "")
               }
-              onPointerDown={(e) => {
-                if (!playable || !e.isPrimary || e.button !== 0) return;
-                board.current.setPointerCapture(e.pointerId);
-                const picked = dimensional
-                  ? table.current?.hit(e.clientX, e.clientY)
-                  : null;
-                const from =
-                  picked &&
-                  (!p || game.get(picked)?.color === player) &&
-                  !selected
-                    ? picked
-                    : sq;
-                const held = game.get(from);
-                dragStart.current = {
-                  tapped: from !== sq,
-                  from,
-                  piece: held?.color === player ? held : null,
-                  x: e.clientX,
-                  y: e.clientY,
-                };
-              }}
-              onClick={(e) => {
-                if (!e.detail) tap(sq);
-              }}
+              d.moving = true;
+              S(d.from);
+              Drag({
+                ...d,
+                x: e.clientX,
+                y: e.clientY,
+                size: board.current.offsetWidth / 8,
+              });
+            }
+          }}
+        >
+          {three && !failed && (
+            <canvas ref={canvas} aria-hidden="true" className="studio" />
+          )}
+          {squares.map((_, j) => {
+            const i = flip ? 63 - j : j,
+              sq = square(i),
+              p = squares[i],
+              target = legal.some((m) => m.to === sq);
+            const classes = [
+              staging && (queued?.move.from === sq || queued?.move.to === sq)
+                ? "queued"
+                : "",
+              mate && i === king ? "mated" : "",
+              ((i % 8) + Math.floor(i / 8)) % 2 ? "dark" : "light",
+              last && (last.from === sq || last.to === sq) ? "recent" : "",
+              hint.includes(sq) ? "hint" : "",
+              selected === sq ? "selected" : "",
+              i === king && inCheck ? "check" : "",
+            ].join(" ");
+            return (
+              <button
+                className={classes}
+                key={sq}
+                data-sq={sq}
+                tabIndex={playable && j === focus ? 0 : -1}
+                onFocus={() => Focus(j)}
+                onKeyDown={(e) => {
+                  if (!playable) return;
+                  if (e.key === "Escape") {
+                    S("");
+                    Promote(null);
+                    return;
+                  }
+                  const d = {
+                    ArrowLeft: -1,
+                    ArrowRight: 1,
+                    ArrowUp: -8,
+                    ArrowDown: 8,
+                  }[e.key];
+                  if (!d) return;
+                  e.preventDefault();
+                  if ((j % 8 === 0 && d === -1) || (j % 8 === 7 && d === 1))
+                    return;
+                  board.current
+                    .querySelectorAll("[data-sq]")
+                    [j + d]?.focus({ preventScroll: true });
+                }}
+                aria-label={
+                  sq +
+                  (p
+                    ? " " +
+                      (p.color === "w" ? "white " : "black ") +
+                      names[p.type]
+                    : "")
+                }
+                onPointerDown={(e) => {
+                  if (!playable || !e.isPrimary || e.button !== 0) return;
+                  board.current.setPointerCapture(e.pointerId);
+                  const picked = dimensional
+                    ? table.current?.hit(e.clientX, e.clientY)
+                    : null;
+                  const from =
+                    picked &&
+                    (!p || game.get(picked)?.color === player) &&
+                    !selected
+                      ? picked
+                      : sq;
+                  const held = game.get(from);
+                  dragStart.current = {
+                    tapped: from !== sq,
+                    from,
+                    piece: held?.color === player ? held : null,
+                    x: e.clientX,
+                    y: e.clientY,
+                  };
+                }}
+                onClick={(e) => {
+                  if (!e.detail) tap(sq);
+                }}
+              >
+                {j % 8 === 0 && (
+                  <small
+                    className="rank"
+                    aria-hidden="true"
+                    data-coordinate={sq[1]}
+                  />
+                )}
+                {j >= 56 && (
+                  <small
+                    className="file"
+                    aria-hidden="true"
+                    data-coordinate={sq[0]}
+                  />
+                )}
+                {p && !dimensional && drag?.from !== sq && (
+                  <span key={p.color + p.type}>
+                    <Piece {...p} style={style} />
+                  </span>
+                )}
+                {target && <i className={p ? "capture" : ""} />}
+              </button>
+            );
+          })}
+          {drag && !dimensional && (
+            <div
+              ref={ghost}
+              className="lift"
+              style={{ left: drag.x, top: drag.y, width: drag.size }}
             >
-              {j % 8 === 0 && (
-                <small
-                  className="rank"
-                  aria-hidden="true"
-                  data-coordinate={sq[1]}
-                />
-              )}
-              {j >= 56 && (
-                <small
-                  className="file"
-                  aria-hidden="true"
-                  data-coordinate={sq[0]}
-                />
-              )}
-              {p && !dimensional && drag?.from !== sq && (
-                <span
-                  key={last?.to === sq ? last.from : ""}
-                  className={last?.to === sq && dropped !== fen ? "land" : ""}
-                  style={{
-                    "--dx":
-                      last?.to === sq
-                        ? (flip ? -1 : 1) *
-                            (files.indexOf(last.from[0]) -
-                              files.indexOf(sq[0])) *
-                            100 +
-                          "%"
-                        : "0",
-                    "--dy":
-                      last?.to === sq
-                        ? (flip ? -1 : 1) * (+sq[1] - +last.from[1]) * 100 + "%"
-                        : "0",
-                  }}
-                >
-                  <Piece {...p} style={style} />
-                </span>
-              )}
-              {target && <i className={p ? "capture" : ""} />}
-            </button>
-          );
-        })}
-        {drag && !dimensional && (
-          <div
-            ref={ghost}
-            className="lift"
-            style={{ left: drag.x, top: drag.y, width: drag.size }}
-          >
-            <Piece {...drag.piece} style={style} />
-          </div>
-        )}
-        {promo && (
-          <div className="cover">
-            <div className="surface">
-              <h3>Promote pawn</h3>
-              <div className="row">
-                {promo.map((m) => (
-                  <button
-                    key={m.promotion}
-                    autoFocus={m.promotion === "q"}
-                    aria-label={names[m.promotion]}
-                    onClick={() => submit(m)}
-                  >
-                    <Piece type={m.promotion} color={player} />
-                  </button>
-                ))}
-              </div>
-              <button onClick={() => Promote(null)}>Cancel</button>
+              <Piece {...drag.piece} style={style} />
             </div>
-          </div>
-        )}
+          )}
+          {promo && (
+            <div className="cover">
+              <div className="surface">
+                <h3>Promote pawn</h3>
+                <div className="row">
+                  {promo.map((m) => (
+                    <button
+                      key={m.promotion}
+                      autoFocus={m.promotion === "q"}
+                      aria-label={names[m.promotion]}
+                      onClick={() => submit(m)}
+                    >
+                      <Piece type={m.promotion} color={player} />
+                    </button>
+                  ))}
+                </div>
+                <button onClick={() => Promote(null)}>Cancel</button>
+              </div>
+            </div>
+          )}
+        </div>
+        {outcome && <ResultCard key={fen} outcome={outcome} />}
       </div>
-      {premoveSide && (
+      {(premoveSide || reservePremove) && (
         <div className="queueBar" role="status">
-          {staging && queued ? (
+          {!premoveSide ? null : staging && queued ? (
             <button type="button" onClick={clearQueue}>
               {t("Premove")}{" "}
               <bdi dir="ltr">
@@ -601,13 +640,6 @@ export function Board({
             t("Your move")
           )}
         </div>
-      )}
-      {outcome && (
-        <ResultCard
-          key={fen}
-          outcome={outcome}
-          bottom={mate && (flip ? 63 - king : king) < 32}
-        />
       )}
     </div>
   );

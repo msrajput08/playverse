@@ -6,7 +6,7 @@ import worker from "../dist/server/index.js";
 
 import assert from "node:assert/strict";
 import { origin } from "../src/catalog.js";
-const db = database(),
+const db = timedDatabase(),
   errors = [];
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH,
@@ -121,4 +121,37 @@ try {
   console.log("Median", (list[4] + list[5]) / 2);
 } finally {
   await browser.close();
+}
+// Optional fixed latency per database round trip, including one delay per
+// transaction. This does not model an Internet route or Cloudflare routing.
+function timedDatabase() {
+  const db = database();
+  const delay = Number(process.env.PV_DB_DELAY_MS || 0);
+  if (!delay) return db;
+  const pause = () => new Promise((resolve) => setTimeout(resolve, delay));
+  console.log("Simulated DB delay (ms)", delay);
+  return {
+    async batch(ops) {
+      await pause();
+      return db.batch(ops);
+    },
+    prepare(sql) {
+      return {
+        bind(...args) {
+          const stmt = db.prepare(sql).bind(...args);
+          return {
+            ...stmt,
+            async first() {
+              await pause();
+              return stmt.first();
+            },
+            async all() {
+              await pause();
+              return stmt.all();
+            },
+          };
+        },
+      };
+    },
+  };
 }

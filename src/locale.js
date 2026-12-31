@@ -4,6 +4,21 @@ import { activity } from "./metrics";
 import { rows, origin, pathFor, codes, entry } from "./catalog.js";
 export const { lang, index: pageIndex } = view;
 const translations = rows(`
+Live|En vivo|लाइव|Ao vivo|Live|En direct|Langsung|مباشر
+Offline|Sin conexión|ऑफ़लाइन|Sem conexão|Offline|Hors ligne|Luring|غير متصل
+Sending move…|Enviando jugada…|चाल भेज रहे हैं…|Enviando lance…|Zug wird gesendet…|Envoi du coup…|Mengirim langkah…|جارٍ إرسال النقلة…
+Checking move…|Verificando jugada…|चाल जाँच रहे हैं…|Verificando lance…|Zug wird geprüft…|Vérification du coup…|Memeriksa langkah…|جارٍ التحقق من النقلة…
+Reconnecting…|Reconectando…|फिर जुड़ रहे हैं…|Reconectando…|Verbinde erneut…|Reconnexion…|Menyambung ulang…|جارٍ إعادة الاتصال…
+Syncing game…|Sincronizando partida…|खेल सिंक हो रहा है…|Sincronizando partida…|Partie wird geladen…|Synchronisation…|Menyinkronkan permainan…|جارٍ مزامنة المباراة…
+Move confirmed|Jugada confirmada|चाल दर्ज हुई|Lance confirmado|Zug bestätigt|Coup confirmé|Langkah dikonfirmasi|تم تأكيد النقلة
+Move not played|Jugada no realizada|चाल दर्ज नहीं हुई|Lance não realizado|Zug nicht ausgeführt|Coup non joué|Langkah tidak dimainkan|لم تُلعب النقلة
+Time expired|Tiempo agotado|समय खत्म|Tempo esgotado|Zeit abgelaufen|Temps écoulé|Waktu habis|انتهى الوقت
+Resignation|Abandono|हार मानी|Desistência|Aufgabe|Abandon|Menyerah|استسلام
+Agreement|Tablas acordadas|सहमति से ड्रॉ|Empate acordado|Remis vereinbart|Nulle convenue|Remis disepakati|تعادل بالاتفاق
+Stalemate|Ahogado|गतिरोध|Afogamento|Patt|Pat|Pat|ردب
+Insufficient material|Material insuficiente|मोहरों की कमी|Material insuficiente|Zu wenig Material|Matériel insuffisant|Materi tidak cukup|قطع غير كافية
+50-move rule|Regla de 50 jugadas|50 चालों का नियम|Regra dos 50 lances|50-Züge-Regel|Règle des 50 coups|Aturan 50 langkah|قاعدة الخمسين نقلة
+Repetition|Repetición|स्थिति दोहराई गई|Repetição|Wiederholung|Répétition|Pengulangan|تكرار الوضعية
 Premove|Premovimiento|पहले से चाल तय करें|Pré-lance|Vorauszug|Coup anticipé|Pralangkah|نقلة مسبقة
 Premove cancelled|Premovimiento cancelado|तय चाल रद्द हुई|Pré-lance cancelado|Vorauszug verworfen|Coup anticipé annulé|Pralangkah dibatalkan|أُلغيت النقلة المسبقة
 Queue one move during your opponent’s turn.|Prepara una jugada durante el turno rival.|प्रतिद्वंद्वी की बारी में अपनी अगली चाल चुनें।|Prepare um lance na vez do adversário.|Während des gegnerischen Zugs einen Zug vormerken.|Préparez un coup pendant le tour adverse.|Siapkan satu langkah saat giliran lawan.|حضّر نقلة واحدة أثناء دور خصمك.

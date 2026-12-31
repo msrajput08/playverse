@@ -1,3 +1,5 @@
+import { ClockValue, MatchStatus } from "./MatchStatus";
+import { moveConfirmed } from "./match";
 import { newestChat } from "./chatState";
 import { track } from "./locale";
 import Chat from "./Chat";
@@ -19,19 +21,6 @@ import {
 } from "lucide-react";
 import { sound } from "./tools";
 const groups = { bullet: "1 min", blitz: "5 min", rapid: "10 min" };
-function clock(ms) {
-  const n = Math.ceil(Math.max(0, ms) / 1000);
-  return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
-}
-function ClockValue({ ms, hot, received }) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!hot) return;
-    const timer = setInterval(() => tick((n) => n + 1), 250);
-    return () => clearInterval(timer);
-  }, [hot]);
-  return clock(ms - (hot ? Math.max(0, Date.now() - received) : 0));
-}
 export function Pools({ mode, set }) {
   return (
     <div className="tabs">
@@ -145,6 +134,21 @@ export default function Online({
   const link = invite ? shareBase + local(3) + "#invite=" + invite : "";
   const scroll = useRef();
   const failures = useRef(0);
+  const uncertain = useRef(null);
+  const [resume, setResume] = useState(() => select || active || null);
+  const [offline, setOffline] = useState(!navigator.onLine);
+  const [recovering, setRecovering] = useState(false);
+  const [receipt, setReceipt] = useState(null);
+  const [retry, setRetry] = useState(0);
+  const reconnect = () => setRetry((n) => n + 1);
+  useEffect(() => {
+    if (!receipt) return;
+    const timer = setTimeout(
+      () => setReceipt(null),
+      receipt === "confirmed" ? 1800 : 5000,
+    );
+    return () => clearTimeout(timer);
+  }, [receipt]);
   const clockAnchor = useRef(0);
   const historyCache = useRef(null);
   useEffect(() => {
@@ -171,21 +175,34 @@ export default function Online({
       }
       return;
     }
-    const request = { op };
+    // Supersede a held poll without delaying an intentional player action.
+    busy.current?.controller.abort();
+    const request = { op, controller: new AbortController() };
+    const timeout = setTimeout(
+      () => request.controller.abort(),
+      op === "poll" ? 5000 : 8500,
+    );
     busy.current = request;
     if (op !== "poll") B(true);
     try {
       const old = current.current;
-      const response = await api(op, {
-        mode,
-        rated,
-        game: old?.id,
-        version: old?.version,
-        lastChat: old?.chat?.at(-1)?.id,
-        ...extra,
-      });
+      const response = await api(
+        op,
+        {
+          mode,
+          rated,
+          game: old?.id,
+          version:
+            op === "poll" && uncertain.current ? undefined : old?.version,
+          lastChat: old?.chat?.at(-1)?.id,
+          ...extra,
+        },
+        request.controller.signal,
+      );
       if (stale.current || busy.current !== request) return;
       failures.current = 0;
+      setRecovering(false);
+      setResume(null);
       E("");
       if (response.same) {
         const fresh = {
@@ -212,12 +229,19 @@ export default function Online({
       }
       W(!!response.waiting);
       if (response.id) {
+        const trace = uncertain.current;
+        if (trace) {
+          setReceipt(moveConfirmed(trace, response) ? "confirmed" : "rejected");
+          uncertain.current = null;
+          Preview(null);
+        }
         if (old && !old.result && response.reason?.startsWith("Checkmate"))
           sound("mate");
         else if (
           old &&
           op !== "move" &&
-          response.moves.length > old.moves.length
+          response.moves.length >
+            old.moves.length + (trace && moveConfirmed(trace, response) ? 1 : 0)
         )
           sound("move");
         const updated = {
@@ -239,6 +263,24 @@ export default function Online({
     } catch (e) {
       if (!stale.current && busy.current === request) {
         if (op === "poll") failures.current++;
+        const refused =
+          e.status >= 400 &&
+          e.status < 500 &&
+          e.status !== 408 &&
+          e.status !== 429;
+        if (op === "move" && refused) {
+          uncertain.current = null;
+          Preview(null);
+          setReceipt("rejected");
+        }
+        if (!refused && (current.current || resume || waiting)) {
+          setRecovering(true);
+          E("");
+          return;
+        }
+        if (resume && refused) setResume(null);
+        if (refused && current.current && (op === "move" || e.status === 409))
+          setRecovering(true);
         E(
           e.name === "TimeoutError"
             ? "Connection timed out. Check your connection and retry."
@@ -246,8 +288,8 @@ export default function Online({
         );
       }
     } finally {
+      clearTimeout(timeout);
       if (busy.current !== request) return;
-      if (op === "move") Preview(null);
       busy.current = null;
       B(false);
       const follow = queued.current;
@@ -257,9 +299,22 @@ export default function Online({
   }
   useEffect(() => {
     stale.current = false;
-    if (select || active) send("poll", { game: select || active });
+    function disconnected() {
+      setOffline(true);
+      busy.current?.controller.abort();
+    }
+    function online() {
+      setOffline(false);
+      if (current.current && !current.current.result) setRecovering(true);
+      reconnect();
+    }
+    window.addEventListener("offline", disconnected);
+    window.addEventListener("online", online);
     return () => {
+      window.removeEventListener("offline", disconnected);
+      window.removeEventListener("online", online);
       stale.current = true;
+      busy.current?.controller.abort();
       lock(false);
     };
   }, []);
@@ -268,9 +323,10 @@ export default function Online({
     lock(waiting || live || pending);
   }, [live, waiting, pending]);
   useEffect(() => {
-    if ((!live && !waiting) || pending) return;
+    if ((!live && !waiting && !resume) || pending || offline) return;
     const opponent = live && m.fen.split(" ")[1] !== m.color;
     let closed = false,
+      pollCycle = 0,
       timer;
     function schedule(delay) {
       clearTimeout(timer);
@@ -278,34 +334,62 @@ export default function Online({
     }
     async function sync() {
       if (closed) return;
+      const cycle = ++pollCycle;
       const watching = await send("poll", {
-        watch: opponent && !document.hidden,
+        ...(resume ? { game: resume } : {}),
+        watch: opponent && !document.hidden && !recovering,
       });
-      if (closed) return;
+      if (closed || cycle !== pollCycle) return;
       const delay = failures.current
         ? Math.min(5000, 500 * 2 ** Math.min(failures.current, 4))
         : document.hidden
           ? 3000
           : waiting
-            ? 1100
+            ? 850
             : !opponent
               ? 1100
               : watching
-                ? 45
-                : 350;
+                ? 10
+                : 280;
       schedule(delay);
     }
-    const wake = () => schedule(document.hidden ? 3000 : 0);
+    const wake = () => {
+      pollCycle++;
+      // A suspended browser can resume with an old, unfinished request.
+      if (!document.hidden && busy.current?.op === "poll") {
+        busy.current.controller.abort();
+        busy.current = null;
+      }
+      schedule(document.hidden ? 3000 : 0);
+    };
     document.addEventListener("visibilitychange", wake);
-    window.addEventListener("online", wake);
-    schedule(document.hidden ? 3000 : opponent ? 60 : waiting ? 650 : 900);
+    schedule(
+      recovering || resume
+        ? 0
+        : document.hidden
+          ? 3000
+          : opponent
+            ? 10
+            : waiting
+              ? 650
+              : 900,
+    );
     return () => {
       closed = true;
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", wake);
-      window.removeEventListener("online", wake);
     };
-  }, [live, waiting, pending, m?.id, m?.version]);
+  }, [
+    live,
+    waiting,
+    pending,
+    m?.id,
+    m?.version,
+    resume,
+    offline,
+    recovering,
+    retry,
+  ]);
   // Keep live rendering independent of game length. Rebuild the full PGN
   // only for a finished game, or if a reconnect replaces the move prefix.
   const position = useMemo(() => {
@@ -337,6 +421,23 @@ export default function Online({
     historyCache.current = position;
   }, [position]);
   const { board: g, moves: moveList } = position;
+  const interrupted = offline || recovering;
+  const statusLine = (
+    <MatchStatus
+      offline={offline}
+      recovering={recovering}
+      sending={!!preview}
+      receipt={receipt}
+      retry={reconnect}
+    />
+  );
+  if (!m && resume)
+    return (
+      <aside className="panel">
+        <h2>{t("Play online")}</h2>
+        {interrupted ? statusLine : t("Syncing game…")}
+      </aside>
+    );
   if (!m)
     return (
       <>
@@ -349,6 +450,7 @@ export default function Online({
           <Seat side="w" label={profile?.alias || "Guest"} />
         </div>
         <aside className="panel">
+          {interrupted && statusLine}
           <div className="kicker">
             <Globe2 />
             {t("Worldwide matchmaking")}
@@ -513,6 +615,7 @@ export default function Online({
         kind="player"
         label={c === m.color ? t("You") : c === "w" ? m.white : m.black}
         hot={hot}
+        check={!preview && g.inCheck()}
         history={moves.slice(0, review ?? moves.length)}
         clock={
           <ClockValue
@@ -528,11 +631,12 @@ export default function Online({
   }
   function lobby() {
     Set(null);
+    setReceipt(null);
     current.current = null;
     V(null);
     refresh();
   }
-  const allowed = live && m.color === g.turn() && !pending;
+  const allowed = live && m.color === g.turn() && !pending && !interrupted;
   return (
     <>
       <div className="boardArea">
@@ -544,15 +648,17 @@ export default function Online({
           last={preview?.move || last}
           outcome={
             review === null &&
-            m.reason?.startsWith("Checkmate") &&
             m.result && {
+              reason: m.reason?.split(" · ")[0],
               winner: m.result,
               side: m.color,
               again: lobby,
             }
           }
+          reservePremove={settings.premoves && live}
           premoveSide={
             settings.premoves &&
+            !interrupted &&
             live &&
             !pending &&
             !preview &&
@@ -566,12 +672,21 @@ export default function Online({
             const move = board.move(v);
             if (!move.san.endsWith("#"))
               sound(move.captured ? "capture" : "move");
+            uncertain.current = {
+              id: m.id,
+              ply: m.moves.length,
+              lan: move.lan,
+            };
+            setReceipt(null);
             Preview({ board, move });
             send("move", { from: v.from, to: v.to, promotion: v.promotion });
           }}
         />
         {seat(flip ? "b" : "w")}
-        <Controls paint={paint} flip={() => F(!flip)} />
+        <div className="matchTools">
+          {live && statusLine}
+          <Controls paint={paint} flip={() => F(!flip)} />
+        </div>
       </div>
       <aside className="panel">
         <span className="kicker">
@@ -604,7 +719,7 @@ export default function Online({
         {m.result ? (
           <>
             <p>
-              {m.reason}
+              {m.reason?.split(" · ").map(t).join(" · ")}
               {m.rated
                 ? " · " + (m.delta >= 0 ? "+" : "") + m.delta + " Elo"
                 : ""}
@@ -654,12 +769,9 @@ export default function Online({
                   ),
               )}
             </div>
-            <p>
-              {g.inCheck() ? "Check! " : ""}
-              {t("Clocks run while you are away.")}
-            </p>
+            <p>{t("Clocks run while you are away.")}</p>
             <button
-              disabled={pending || m.draw === m.color}
+              disabled={pending || interrupted || m.draw === m.color}
               onClick={() => send(m.draw ? "accept" : "offer")}
             >
               <Handshake />
@@ -669,7 +781,7 @@ export default function Online({
                   ? t("Draw offered")
                   : t("Accept draw")}
             </button>
-            <button disabled={pending} onClick={() => C(true)}>
+            <button disabled={pending || interrupted} onClick={() => C(true)}>
               <Flag />
               {t("Resign")}
             </button>
@@ -677,10 +789,11 @@ export default function Online({
         )}
         {error && <p>{error}</p>}
       </aside>
-      {confirm && (
+      {confirm && live && (
         <Frame title="Resign match?" close={() => C(false)}>
           <p>Your opponent will win this match.</p>
           <button
+            disabled={interrupted || pending || !live}
             onClick={() => {
               C(false);
               send("resign");

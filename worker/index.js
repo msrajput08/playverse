@@ -42,34 +42,45 @@ export async function handle(request, db, now = Date.now()) {
   const stmt = (q, ...args) => db.prepare(q).bind(...args);
   const player = () => stmt("SELECT * FROM players WHERE id=?", uid).first();
   const fail = (message, code = 400) => json({ error: message }, code);
-  // Foreground opponents can wait for a change in the same HTTP request.
-  // A bounded, seat-scoped read avoids transferring full games or profiles
-  // for unchanged positions. The ordinary path still adjudicates timeouts.
-  if (
-    data.op === "poll" &&
+  // Only direct match operations may skip loading the full player profile.
+  // Both read paths still require a matching seat, including guest requests.
+  const direct =
+    (member || guest) &&
     typeof data.game === "string" &&
     data.game &&
-    Number.isSafeInteger(data.version) &&
-    (member || guest)
-  ) {
+    ["move", "poll", "resign", "offer", "accept"].includes(data.op);
+  let snapshot;
+  if (direct && data.op === "poll" && Number.isSafeInteger(data.version)) {
     const started = Date.now(),
       initial = now;
+    // Keep quiet reads narrow. When a new version arrives, the same read
+    // returns its moves and both public seats without another round trip.
     const read = stmt(
-      `SELECT white, updated, wc, bc, fen, chat FROM matches
-        WHERE id=? AND version=? AND result IS NULL AND (white=? OR black=?)`,
-      data.game,
+      `SELECT m.id,m.white,m.black,m.updated,m.wc,m.bc,m.fen,m.chat,m.version,
+      m.mode,m.rated,m.result,m.reason,m.draw,m.delta,
+      CASE WHEN m.version<>?1 OR m.result IS NOT NULL THEN m.moves END moves,
+      w.alias wa,b.alias ba,w.bullet wb,w.blitz wz,w.rapid wr,b.bullet bb,b.blitz bz,b.rapid br
+      FROM matches m
+      LEFT JOIN players w ON (m.version<>?1 OR m.result IS NOT NULL) AND w.id=m.white
+      LEFT JOIN players b ON (m.version<>?1 OR m.result IS NOT NULL) AND b.id=m.black
+      WHERE m.id=?2 AND (m.white=?3 OR m.black=?3)`,
       data.version,
-      uid,
+      data.game,
       uid,
     );
-    for (let attempt = 0; attempt <= 4; attempt++) {
+    for (let attempt = 0; attempt <= 10; attempt++) {
+      const readStarted = Date.now();
       const row = await read.first();
       if (attempt) now = initial + Math.max(0, Date.now() - started);
-      if (!row) break;
+      if (!row) return fail("Unknown match", 404);
       const turn = row.fen.split(" ")[1],
         elapsed = Math.max(0, now - row.updated);
       const left = row[turn + "c"] - elapsed;
-      if (left <= 0) break;
+      if (!row.result && left <= 0) break; // Load history for timeout adjudication.
+      if (row.version !== data.version || row.result) {
+        snapshot = row;
+        break;
+      }
       const messages = JSON.parse(row.chat);
       const changed = messages.at(-1)?.id !== data.lastChat;
       const watching =
@@ -77,8 +88,8 @@ export async function handle(request, db, now = Date.now()) {
       if (
         !watching ||
         changed ||
-        attempt === 4 ||
-        now - initial >= 950 ||
+        attempt === 10 ||
+        now - initial >= 1250 ||
         request.signal?.aborted
       )
         return json({
@@ -87,13 +98,22 @@ export async function handle(request, db, now = Date.now()) {
           chat: changed ? messages : undefined,
           watching,
         });
-      const interval = elapsed > 10000 ? 300 : left < 15000 ? 120 : 175;
+      // Count database time towards each interval. Long thinks use fewer reads.
+      const period =
+        left <= 15000 || row.mode === "bullet"
+          ? 62
+          : elapsed < 5000
+            ? 82
+            : elapsed < 15000
+              ? 135
+              : 220;
+      const spent = Date.now() - readStarted;
       await new Promise((resolve) =>
-        setTimeout(resolve, Math.min(left, interval)),
+        setTimeout(resolve, Math.min(left, Math.max(12, period - spent))),
       );
     }
   }
-  let me = await player();
+  let me = direct ? { active: data.game } : await player();
   if (!me) {
     if (data.op !== "profile")
       return fail("Refresh to start a new session.", 401);
@@ -363,12 +383,14 @@ export async function handle(request, db, now = Date.now()) {
   if (typeof id !== "string") return fail("Unknown match");
   const get = () =>
     stmt(
-      "SELECT * FROM matches WHERE id=? AND (white=? OR black=?)",
+      `SELECT m.*,w.alias wa,b.alias ba,w.bullet wb,w.blitz wz,w.rapid wr,b.bullet bb,b.blitz bz,b.rapid br
+      FROM matches m JOIN players w ON m.white=w.id JOIN players b ON m.black=b.id
+      WHERE m.id=? AND (m.white=? OR m.black=?)`,
       id,
       uid,
       uid,
     ).first();
-  let g = await get();
+  let g = snapshot || (await get());
   if (!g) return fail("Unknown match", 404);
   const color = g.white === uid ? "w" : "b",
     side = g.fen.split(" ")[1];
@@ -470,16 +492,8 @@ export async function handle(request, db, now = Date.now()) {
     ).run();
     return reply({ ok: true });
   }
-  // Load both seats in one database round trip.
-  const seats = (
-    await stmt(
-      "SELECT id,alias,bullet,blitz,rapid FROM players WHERE id IN (?,?)",
-      g.white,
-      g.black,
-    ).all()
-  ).results;
-  const white = seats.find((p) => p.id === g.white),
-    black = seats.find((p) => p.id === g.black);
+  const white = { alias: g.wa, bullet: g.wb, blitz: g.wz, rapid: g.wr },
+    black = { alias: g.ba, bullet: g.bb, blitz: g.bz, rapid: g.br };
   const m = modeFor(g.mode);
   if (!g.result) {
     const remaining = g[side + "c"] - Math.max(0, now - g.updated);
@@ -593,7 +607,8 @@ export async function handle(request, db, now = Date.now()) {
           : 0;
       const writes = [
         stmt(
-          "UPDATE matches SET samples=?,fen=?,moves=?,positions=?,updated=?,wc=?,bc=?,version=version+1,result=?,reason=?,nonce=?,delta=?,draw=?,rated=? WHERE id=? AND version=? AND result IS NULL",
+          "UPDATE matches SET samples=?,fen=?,moves=?,positions=?,updated=?,wc=?,bc=?,version=version+1,result=?,reason=?,nonce=?,delta=?,draw=?,rated=? WHERE id=? AND version=? AND result IS NULL" +
+            (g.result ? "" : " RETURNING *"),
           g.samples,
           g.fen,
           g.moves,
@@ -647,8 +662,14 @@ export async function handle(request, db, now = Date.now()) {
             ),
           );
       }
-      await db.batch(writes);
-      g = await get();
+      if (g.result) {
+        await db.batch(writes);
+        g = await get();
+      } else {
+        // A concurrent update can win the conditional write. Report its
+        // actual snapshot instead of acknowledging an uncommitted move.
+        g = (await writes[0].first()) || (await get());
+      }
     }
   }
   return reply({
