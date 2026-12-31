@@ -1,3 +1,4 @@
+import { standalone } from "./surface";
 import { t, liveSite, remote } from "./locale";
 import { useState, useEffect, useRef } from "react";
 import { Review } from "./Review";
@@ -318,7 +319,7 @@ export function fromMove(s) {
 }
 let seat = "";
 try {
-  seat = localStorage.getItem("pv2-seat") || "";
+  if (!standalone) seat = localStorage.getItem("pv2-seat") || "";
 } catch {}
 export async function api(op, params = {}) {
   const res = await fetch(remote ? liveSite + "/api/guest" : "/api/play", {

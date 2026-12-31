@@ -15,11 +15,19 @@ export function mix(items, roll) {
 }
 export function save(key, obj) {
   try {
+    const platform = globalThis.pvPlatform;
+    if (platform?.state) {
+      platform.state[key] = obj;
+      platform.changed?.();
+      return;
+    }
     localStorage["pv2-" + key] = JSON.stringify(obj);
   } catch {}
 }
 export function read(key, fallback) {
   try {
+    if (globalThis.pvPlatform?.state)
+      return structuredClone(globalThis.pvPlatform.state[key] ?? fallback);
     return JSON.parse(localStorage["pv2-" + key]) ?? fallback;
   } catch {
     return fallback;
@@ -28,7 +36,13 @@ export function read(key, fallback) {
 let ctx;
 // Short diegetic clicks and impacts only.
 export function sound(kind = "move") {
-  if (!read("audio", true) || !window.AudioContext) return;
+  if (
+    globalThis.pvPlatform?.muted ||
+    globalThis.pvPlatform?.paused ||
+    !read("audio", true) ||
+    !window.AudioContext
+  )
+    return;
   ctx ??= new AudioContext();
   if (ctx.state === "suspended") ctx.resume();
   let end = kind === "capture" ? 0.17 : 0.085,

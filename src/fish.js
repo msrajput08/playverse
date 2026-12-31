@@ -26,7 +26,7 @@ export function search(fen, skill, ms, reply) {
   const job = { fen, skill, ms, reply };
   next = job;
   if (!worker) {
-    worker = new Worker("/engine/fish.js");
+    worker = new Worker(import.meta.env.BASE_URL+"engine/fish.js");
     worker.onerror = reset;
     worker.onmessage = ({ data }) => {
       if (data === "uciok") {

@@ -1,3 +1,5 @@
+import { portal } from "./surface";
+const clockNow = () => window.pvPlatform?.clock() ?? performance.now();
 import { track } from "./locale";
 import { useState, useEffect, useMemo } from "react";
 import { Share2, Timer, ArrowRight, Download } from "lucide-react";
@@ -17,7 +19,7 @@ const seed = () => crypto.getRandomValues(new Uint32Array(1))[0] || 1;
 function Clock({ start }) {
   const [ms, update] = useState(0);
   useEffect(() => {
-    const tick = setInterval(() => update(performance.now() - start), 100);
+    const tick = setInterval(() => update(clockNow() - start), 100);
     return () => clearInterval(tick);
   }, [start]);
   return <span className="clock">{formatTime(ms)}</span>;
@@ -68,10 +70,7 @@ export default function Race({ settings, paint }) {
     name(11) + " · " + result.score + "/5 · " + formatTime(end) + "\n" + url;
   function next(clean) {
     if (list.length === 4) {
-      const elapsed = Math.max(
-        10,
-        Math.round((performance.now() - start) / 10) * 10,
-      );
+      const elapsed = Math.max(10, Math.round((clockNow() - start) / 10) * 10);
       track("challenge_complete", "challenge");
       End(elapsed);
       save("race-streak", nextStreak(read("race-streak", null), day()));
@@ -83,7 +82,7 @@ export default function Race({ settings, paint }) {
     if (fresh) {
       K(seed());
       setTarget(null);
-      history.replaceState(null, "", local(11));
+      history.replaceState(null, "", location.pathname + location.search);
     }
     S(null);
     L([]);
@@ -146,7 +145,7 @@ export default function Race({ settings, paint }) {
               className="primary"
               onClick={() => {
                 track("challenge_started", "challenge");
-                S(performance.now());
+                S(clockNow());
               }}
             >
               {t("Start challenge")} <ArrowRight />
@@ -184,7 +183,7 @@ export default function Race({ settings, paint }) {
               <small>
                 {t("Streak")} · {read("race-streak", {}).n || 1}
               </small>
-              {end <= 86400000 && (
+              {!portal && end <= 86400000 && (
                 <>
                   <button className="primary" onClick={() => share(true)}>
                     <Share2 />

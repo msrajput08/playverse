@@ -1,3 +1,4 @@
+import { portal, link } from "./surface";
 import { track } from "./locale";
 import { lang, pageIndex, shareBase, local, t, name, detail } from "./locale";
 import { useEffect, useState, useMemo } from "react";
@@ -83,7 +84,9 @@ function usePosition(which, level, today, count, history, scope) {
   }, [key, fen, retry]);
   useEffect(() => {
     try {
-      localStorage.removeItem("pv2-" + slot(index - 2));
+      if (window.pvPlatform?.state)
+        delete window.pvPlatform.state[slot(index - 2)];
+      else localStorage.removeItem("pv2-" + slot(index - 2));
     } catch {}
   }, [key]);
   return {
@@ -137,7 +140,6 @@ export default function Puzzle({
     if (fen && !completed) track("puzzle_started", which);
   }, [which, fen, completed]);
   function next(clean) {
-    track("puzzle_complete", which);
     const updated = {
       ...stats,
       deep: deepIndex + Number(which === "deep"),
@@ -257,10 +259,12 @@ export default function Puzzle({
               <p>
                 {name(8)} · {score}/5
               </p>
-              <button className="primary" onClick={share}>
-                <Share2 />
-                {copied ? t("Copied!") : t("Share")}
-              </button>
+              {!portal && (
+                <button className="primary" onClick={share}>
+                  <Share2 />
+                  {copied ? t("Copied!") : t("Share")}
+                </button>
+              )}
               {copyText && <textarea readOnly value={copyText} />}
               <button
                 onClick={() => {
@@ -296,7 +300,7 @@ export default function Puzzle({
           </p>
         </>
       )}
-      <a className="duel" href={local(11)}>
+      <a className="duel" href={link(lang, 11)}>
         {name(11)} <ArrowRight />
       </a>
     </Round>
@@ -345,6 +349,7 @@ export function Round({
           onMate(clean);
           return;
         }
+        track("puzzle_complete", which);
         V(true);
         M(t("Checkmate!"));
         sound("capture");

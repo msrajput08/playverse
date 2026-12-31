@@ -1,6 +1,7 @@
+import { view, link, portal, standalone } from "./surface";
 import { activity } from "./metrics";
 import { rows, route, origin, pathFor, codes, entry } from "./catalog.js";
-export const { lang, index: pageIndex } = route(location.pathname);
+export const { lang, index: pageIndex } = view;
 const translations = rows(`
 Play|Jugar|खेलें|Jogar|Spielen|Jouer|Main|العب
 Puzzles|Problemas|पहेलियाँ|Problemas|Aufgaben|Problèmes|Teka-teki|ألغاز
@@ -121,8 +122,10 @@ export const t = (key) => dictionary.get(key) ?? key;
 export const local = (i) => pathFor(lang, i);
 export const name = (i) => entry(lang, i).name;
 export const detail = (i) => entry(lang, i).description;
-export const liveSite = "https://playverse-arcade.corkynashi128.chatgpt.site";
-export const remote = location.origin === origin;
+export const liveSite = import.meta.env.PORTAL
+  ? ""
+  : "https://playverse-arcade.corkynashi128.chatgpt.site";
+export const remote = !standalone && location.origin === origin;
 export const shareBase =
   location.hostname === "localhost" ||
   location.hostname === "127.0.0.1" ||
@@ -137,7 +140,10 @@ export function track(event, mode) {
     : event.endsWith("_complete")
       ? "finish"
       : null;
-  if (kind && mode) activity(kind, mode);
+  if (kind && mode) {
+    if (portal) window.pvPlatform?.activity(kind, mode);
+    else activity(kind, mode);
+  }
   if (document.getElementById("playverse-gtm"))
     window.dataLayer?.push({ event, language: lang });
 }

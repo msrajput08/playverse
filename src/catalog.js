@@ -81,16 +81,16 @@ export function entry(lang, i) {
   };
 }
 // Generated once at build time for direct entry and reused after React mounts.
-export function guide(lang, i) {
+export function guide(lang, i, link=pathFor, standalone=false) {
   const { name, description } = entry(lang, i);
-  const links = slugs.map((_, n) => n).filter((n) => n !== i);
+  const links = slugs.map((_, n) => n).filter((n) => n !== i && (!standalone||![1,3,6].includes(n)));
   return `<section class="guide" dir="${lang === "ar" ? "rtl" : "ltr"}">
  <div><small>PLAYVERSE CHESS</small><h1>${name}</h1><p>${description}</p></div>
  <div class="modes">${links
    .map((n) => {
      const e = entry(lang, n);
-     return `<a href="${e.path}">${e.name}</a>`;
+     return `<a href="${link(lang,n)}">${e.name}</a>`;
    })
    .join("")}</div></section>
- <div class="locales">${codes.map((code) => `<a lang="${code}" hreflang="${code}" href="${pathFor(code, i)}" ${code === lang ? 'aria-current="page"' : ""}>${languages[code]}</a>`).join("")}</div>`;
+ <div class="locales">${codes.map((code) => `<a lang="${code}" hreflang="${code}" href="${link(code, i)}" ${code === lang ? 'aria-current="page"' : ""}>${languages[code]}</a>`).join("")}</div>`;
 }

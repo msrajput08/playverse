@@ -1,0 +1,6 @@
+{
+  "platforms": {},
+  "advertisement": {
+    "interstitial": { "placements": [{ "id": "level_completed" }] }
+  }
+}

@@ -1,7 +1,15 @@
+import {
+  portal,
+  standalone,
+  widget,
+  skin,
+  connectWidget,
+  link as pathFor,
+} from "./surface";
 import { initMetrics } from "./metrics";
 import { track } from "./locale";
 import Race from "./Race";
-import { languages, guide, pathFor } from "./catalog";
+import { languages, guide } from "./catalog";
 import {
   lang,
   pageIndex,
@@ -31,7 +39,7 @@ const gameKey = [2, 4, 9, 10].includes(idx) ? "game-" + idx : "game";
 function preset() {
   return start(idx !== 9, idx === 10 ? 0 : 2);
 }
-const languageLinks = guide(lang, idx);
+const languageLinks = guide(lang, idx, pathFor, standalone);
 document.documentElement.lang = lang;
 document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
 import { useState, useEffect } from "react";
@@ -78,11 +86,12 @@ import { search } from "./fish";
 import "@fontsource-variable/outfit";
 import "@fontsource-variable/manrope";
 import "./style.css";
-const guestBuild = import.meta.env.MODE === "guest" && !remote;
-const signIn =
-  (remote || guestBuild ? liveSite : "") +
-  "/signin-with-chatgpt?return_to=" +
-  encodeURIComponent(local(0));
+const guestBuild = standalone || (import.meta.env.MODE === "guest" && !remote);
+const signIn = import.meta.env.PORTAL
+  ? ""
+  : (remote || guestBuild ? liveSite : "") +
+    "/signin-with-chatgpt?return_to=" +
+    encodeURIComponent(local(0));
 const levels = [
   "First steps",
   "Beginner",
@@ -210,9 +219,22 @@ function Local({
     A(false);
   }
   const picking = ask || !started;
+  const [paused, setPaused] = useState(!!window.pvPlatform?.paused);
+  useEffect(() => {
+    if (!portal) return;
+    const onPause = () => setPaused(window.pvPlatform.paused);
+    addEventListener("pv-pause", onPause);
+    return () => removeEventListener("pv-pause", onPause);
+  }, []);
+  useEffect(() => {
+    if (portal)
+      window.pvPlatform.activity(
+        started && !ask && !over && review === null ? "start" : "stop",
+      );
+  }, [started, ask, over, review]);
   useEffect(() => {
     if (!thinking && hint !== "...") return;
-    if (ask) return;
+    if (ask || paused) return;
     const weakest = thinking && skill < 2;
     if (weakest && Math.random() < (skill === 0 ? 0.78 : 0.35)) {
       const options = g.moves({ verbose: true });
@@ -236,7 +258,7 @@ function Local({
         else H(m);
       },
     );
-  }, [g, state.pgn, thinking, hint, retry, ask]);
+  }, [g, state.pgn, thinking, hint, retry, ask, paused]);
   function seat(c) {
     const preview = !started && computer,
       cpu = !started
@@ -497,7 +519,7 @@ function Local({
             <ArrowRight />
           </span>
         </button>
-        <a className="duel" href={local(11)}>
+        <a className="duel" href={pathFor(lang, 11)}>
           <Timer />
           {name(11)}
           <ArrowRight />
@@ -620,6 +642,8 @@ function Recents({ locked, open }) {
 }
 function page() {
   const target = location.hash.slice(1) || defaultMode;
+  if (standalone && (target === "online" || target.startsWith("invite=")))
+    return "play";
   if (["daily", "ladder", "deep"].includes(target)) return "puzzles";
   if (target === "online" || target.startsWith("invite=")) return "online";
   if (target === "challenge" || target.startsWith("v1-")) return "challenge";
@@ -629,7 +653,8 @@ function App() {
   const [tab, T] = useState(page),
     [settings, setSettings] = useState(() => ({
       ...read("appearance", { skin: 2, style: 0, layout: 0 }),
-      ...(idx === 2 ? { three: true } : {}),
+      ...(standalone ? { three: idx === 2 } : idx === 2 ? { three: true } : {}),
+      ...(widget && skin >= 0 ? { skin } : {}),
     })),
     [modal, M] = useState(""),
     [profile, P] = useState(null),
@@ -646,6 +671,7 @@ function App() {
     [warn, W] = useState("");
   const [seen, Seen] = useState(() => new Set(read("seen-guest", []))),
     [syncing, Syncing] = useState(!guestBuild);
+  useEffect(() => () => window.pvPlatform?.activity("stop"), [tab]);
   const [fallback, Fallback] = useState(false);
   useEffect(() => {
     function downgrade() {
@@ -756,7 +782,15 @@ function App() {
     return () => window.removeEventListener("hashchange", navigate);
   }, [locked]);
   useEffect(() => {
-    initMetrics();
+    if (!portal) initMetrics();
+    if (widget)
+      return connectWidget((skin) => setSettings((old) => ({ ...old, skin })));
+    if (portal) {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => window.pvPlatform.ready()),
+      );
+      return;
+    }
     if (!guestBuild) refresh(true);
     else if (tab === "online")
       window.location.replace(
@@ -797,7 +831,7 @@ function App() {
     >
       <header>
         <div className="head">
-          <a className="brand" href={locked ? undefined : local(0)}>
+          <a className="brand" href={locked ? undefined : pathFor(lang, 0)}>
             <span>
               <Piece type="n" color="b" style={1} />
             </span>
@@ -808,21 +842,25 @@ function App() {
               ["play", "Play", Swords],
               ["puzzles", "Puzzles", Jigsaw],
               ["online", "Online", Globe2],
-            ].map(([id, v, Icon]) => (
-              <button
-                className={tab === id ? "on" : ""}
-                key={id}
-                onClick={() => go(id === "puzzles" ? "daily" : id)}
-                disabled={locked && tab !== id}
-              >
-                <Icon />
-                {t(v)}
+            ]
+              .filter(([id]) => !standalone || id !== "online")
+              .map(([id, v, Icon]) => (
+                <button
+                  className={tab === id ? "on" : ""}
+                  key={id}
+                  onClick={() => go(id === "puzzles" ? "daily" : id)}
+                  disabled={locked && tab !== id}
+                >
+                  <Icon />
+                  {t(v)}
+                </button>
+              ))}
+            {!standalone && (
+              <button onClick={rank}>
+                <Trophy />
+                {t("Rankings")}
               </button>
-            ))}
-            <button onClick={rank}>
-              <Trophy />
-              {t("Rankings")}
-            </button>
+            )}
           </nav>
           <div className="tools">
             <select
@@ -924,17 +962,23 @@ function App() {
           <Local key={rev} initial={read(gameKey, preset())} {...common} />
         )}
       </main>
-      {!locked && <div dangerouslySetInnerHTML={{ __html: languageLinks }} />}
+      {!widget && !locked && (
+        <div dangerouslySetInnerHTML={{ __html: languageLinks }} />
+      )}
       <footer>
         Playverse Chess <span>·</span>{" "}
-        <a
-          href="https://github.com/nmrugg/stockfish.js/tree/602fd7e1a571a2be71f242942db90483731f2a1f"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Stockfish 17.1 source
-        </a>{" "}
-        <a href="/engine/COPYING.txt">GPL-3.0</a>
+        {portal ? (
+          <a href="./engine/SOURCE.txt">Stockfish 17.1 source</a>
+        ) : (
+          <a
+            href="https://github.com/nmrugg/stockfish.js/tree/602fd7e1a571a2be71f242942db90483731f2a1f"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Stockfish 17.1 source
+          </a>
+        )}{" "}
+        <a href={import.meta.env.BASE_URL + "engine/COPYING.txt"}>GPL-3.0</a>
       </footer>
       {modal === "paint" ? (
         <Appearance
@@ -961,13 +1005,17 @@ function App() {
                   {stats.wins} computer wins
                 </p>
                 <Recents open={localReplay} />
-                <p>
-                  Sign in on the Playverse game server for rated games and
-                  synced practice. Your guest history stays here.
-                </p>
-                <a className="primary exit" href={signIn} target="_top">
-                  {t("Sign in")}
-                </a>
+                {!standalone && (
+                  <>
+                    <p>
+                      Sign in on the Playverse game server for rated games and
+                      synced practice. Your guest history stays here.
+                    </p>
+                    <a className="primary exit" href={signIn} target="_top">
+                      {t("Sign in")}
+                    </a>
+                  </>
+                )}
               </>
             ) : modal === "rank" ? (
               <Rankings profile={profile} />

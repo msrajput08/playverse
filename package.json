@@ -12,7 +12,15 @@
     "test:browser": "npm run build && node tests/browser.mjs",
     "fair:review": "node tools/review.mjs",
     "test:routes": "npm run build && node tests/routes.mjs",
-    "shorts": "python3 tools/shorts.py"
+    "shorts": "python3 tools/shorts.py",
+    "build:playgama": "node tools/portal.mjs playgama",
+    "build:itch": "node tools/portal.mjs itch",
+    "build:crazygames": "node tools/portal.mjs crazygames",
+    "build:poki": "node tools/portal.mjs poki",
+    "build:gamepix": "node tools/portal.mjs gamepix",
+    "build:y8": "node tools/portal.mjs y8",
+    "build:gamedistribution": "node tools/portal.mjs gamedistribution",
+    "build:portals": "node tools/portal.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",
