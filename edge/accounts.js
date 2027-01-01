@@ -67,7 +67,7 @@ export async function proxy(req, env, send = fetch) {
     const upstream = await send(service + path, {
       method: "POST",
       body,
-      redirect: "error",
+      redirect: "manual",
       signal: req.signal,
       headers: {
         origin,
@@ -75,7 +75,10 @@ export async function proxy(req, env, send = fetch) {
         ...(token ? { "x-pv-session": token } : {}),
       },
     });
-    if (!upstream.headers.get("Content-Type")?.includes("application/json"))
+    if (
+      (upstream.status >= 300 && upstream.status < 400) ||
+      !upstream.headers.get("Content-Type")?.includes("application/json")
+    )
       return failed(502);
     if (!auth) {
       const result = new Response(upstream.body, {
