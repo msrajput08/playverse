@@ -1,50 +1,36 @@
 import { origin } from "./catalog";
+
 if (
   "serviceWorker" in navigator &&
   window === top &&
   origin === location.origin &&
   !location.pathname.startsWith("/embed")
 ) {
-  const register = async () => {
+  // The browser keeps the current controller until its last tab closes.
+  // Never force a reload or an activation in the middle of a match.
+  async function register() {
     try {
       const registration = await navigator.serviceWorker.register("/sw.js", {
         updateViaCache: "none",
       });
-      let updating = false;
-      navigator.serviceWorker.addEventListener("controllerchange", () => {
-        if (updating) location.reload();
-      });
-      function offer() {
+      let checked = Date.now();
+      function check() {
         if (
-          !registration.waiting ||
-          !navigator.serviceWorker.controller ||
-          document.getElementById("pv-update")
+          document.hidden ||
+          !navigator.onLine ||
+          registration.installing ||
+          Date.now() - checked < 60 * 60 * 1000
         )
           return;
-        const bar = document.createElement("aside");
-        bar.id = "pv-update";
-        bar.style.cssText =
-          "position:fixed;top:10px;left:50%;transform:translateX(-50%);padding:12px;background:#24342b;border:1px solid #a6c39e;border-radius:12px;z-index:5000;color:white;display:flex;gap:10px";
-        const apply = document.createElement("button"),
-          later = document.createElement("button");
-        apply.textContent = "Update & reload";
-        later.textContent = "Later";
-        apply.onclick = () => {
-          updating = true;
-          registration.waiting?.postMessage("activate");
-        };
-        later.onclick = () => bar.remove();
-        bar.append(apply, later);
-        document.body.append(bar);
+        checked = Date.now();
+        registration.update().catch(() => {});
       }
-      offer();
-      registration.addEventListener("updatefound", () =>
-        registration.installing?.addEventListener("statechange", offer),
-      );
+      document.addEventListener("visibilitychange", check);
+      window.addEventListener("online", check);
     } catch {
-      /* Unsupported storage or offline first load. */
+      // Storage may be unavailable. The current game still works online.
     }
-  };
+  }
   if (document.readyState === "complete") register();
-  else addEventListener("load", register);
+  else addEventListener("load", register, { once: true });
 }

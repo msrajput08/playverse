@@ -1,9 +1,15 @@
 import { service } from "./hosts";
 import { view, portal, standalone } from "./surface";
-import { activity } from "./metrics";
+import { activity, allowed } from "./metrics";
 import { rows, origin, pathFor, codes, entry } from "./catalog.js";
 export const { lang, index: pageIndex } = view;
 const translations = rows(`
+Analytics settings|Ajustes de analítica|एनालिटिक्स सेटिंग्स|Configurações de análise|Analyse-Einstellungen|Paramètres des statistiques|Pengaturan analitik|إعدادات التحليلات
+Optional analytics|Analítica opcional|वैकल्पिक एनालिटिक्स|Análise opcional|Optionale Statistik|Statistiques facultatives|Analitik opsional|تحليلات اختيارية
+Count page views, referral sources, games, time played and return visits?|¿Contar páginas vistas, fuentes de tráfico, partidas, tiempo de juego y visitas recurrentes?|क्या हम पेज व्यू, ट्रैफ़िक स्रोत, खेल, खेलने का समय और दोबारा आने की गिनती करें?|Contar visualizações, origens de tráfego, partidas, tempo de jogo e retornos?|Seitenaufrufe, Quellen, Partien, Spielzeit und erneute Besuche zählen?|Compter les pages vues, les sources, les parties, le temps de jeu et les retours ?|Hitung tayangan halaman, sumber kunjungan, permainan, waktu bermain dan kunjungan kembali?|هل تسمح بإحصاء مشاهدات الصفحات ومصادر الزيارات والمباريات ووقت اللعب والزيارات المتكررة؟
+Includes Google Tag Manager.|Incluye Google Tag Manager.|इसमें Google Tag Manager शामिल है।|Inclui o Google Tag Manager.|Mit Google Tag Manager.|Avec Google Tag Manager.|Termasuk Google Tag Manager.|يشمل Google Tag Manager.
+Allow|Permitir|अनुमति दें|Permitir|Erlauben|Autoriser|Izinkan|سماح
+Decline|Rechazar|मना करें|Recusar|Ablehnen|Refuser|Tolak|رفض
 Live|En vivo|लाइव|Ao vivo|Live|En direct|Langsung|مباشر
 Offline|Sin conexión|ऑफ़लाइन|Sem conexão|Offline|Hors ligne|Luring|غير متصل
 Sending move…|Enviando jugada…|चाल भेज रहे हैं…|Enviando lance…|Zug wird gesendet…|Envoi du coup…|Mengirim langkah…|جارٍ إرسال النقلة…
@@ -183,6 +189,6 @@ export function track(event, mode) {
     if (portal) window.pvPlatform?.activity(kind, mode);
     else activity(kind, mode);
   }
-  if (document.getElementById("playverse-gtm"))
+  if (document.getElementById("playverse-gtm") && allowed())
     window.dataLayer?.push({ event, language: lang });
 }

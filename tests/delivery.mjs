@@ -20,7 +20,8 @@ const DB = database(),
   env = { DB, PLAYVERSE_OWNER_EMAIL: "owner@example.org" };
 const errors = [],
   metrics = [];
-let owner = false,
+let version = "current",
+  owner = false,
   offline = false;
 try {
   const context = await browser.newContext({
@@ -31,6 +32,19 @@ try {
       u = new URL(req.url()),
       headers = await req.allHeaders();
     if (offline) return r.abort("internetdisconnected");
+    if (u.origin === origin && u.pathname === "/sw.js") {
+      const script = readFileSync("dist/client/sw.js", "utf8");
+      return r.fulfill({
+        contentType: "application/javascript",
+        body:
+          version === "current"
+            ? script
+            : script.replace(
+                /const VERSION="[^"]+"/,
+                'const VERSION="next-test"',
+              ),
+      });
+    }
     if (u.hostname === "www.googletagmanager.com")
       return r.fulfill({ contentType: "application/javascript", body: "" });
     if (u.origin === "https://example.org")
@@ -83,7 +97,24 @@ try {
   await p.goto(origin + "/");
   await p.locator("[data-sq=e2]").waitFor();
   assert.equal(metrics.length, 0);
+  assert.equal(await p.locator("#playverse-gtm").count(), 0);
+  for (const width of [320, 390, 1280]) {
+    await p.setViewportSize({ width, height: 830 });
+    const bar = await p.locator("#analytics-consent").boundingBox();
+    const board = await p.locator(".squares").boundingBox();
+    assert.ok(
+      bar.y >= board.y + board.height &&
+        bar.x >= 0 &&
+        bar.x + bar.width <= width + 1,
+    );
+    if (process.env.QA_SHOTS)
+      await p
+        .locator("#analytics-consent")
+        .screenshot({ path: "/tmp/consent" + width + ".png" });
+  }
+  await p.setViewportSize({ width: 390, height: 830 });
   await p.locator("#analytics-accept").click();
+  await p.waitForFunction(() => !!document.getElementById("playverse-gtm"));
   await p.locator("[data-sq=e2]").click();
   await p.locator("[data-sq=e4]").click();
   await p.locator(".moves button").nth(1).waitFor();
@@ -96,6 +127,7 @@ try {
     metrics.flatMap((m) => m.events).filter((r) => r[0] === "page").length,
     1,
   );
+  const loaded = await p.evaluate(() => performance.timeOrigin);
   await p.locator("#analytics-settings").click();
   await p.locator("#analytics-decline").click();
   await p.waitForFunction(
@@ -103,7 +135,12 @@ try {
       !localStorage.getItem("playverse.lastVisit") &&
       !document.getElementById("playverse-gtm"),
   );
+  assert.equal(loaded, await p.evaluate(() => performance.timeOrigin));
   const before = metrics.length;
+  await p.reload();
+  await p.locator("#analytics-settings").waitFor();
+  assert.equal(await p.locator("#analytics-consent").count(), 0);
+  assert.equal(await p.locator("#playverse-gtm").count(), 0);
   await p.goto(origin + "/embed/?mode=daily&theme=onyx");
   await p.locator(".skin4").waitFor();
   await p.locator(".embedCode summary").click();
@@ -187,6 +224,33 @@ try {
   });
   assert.ok(cached.some((s) => s.includes("fish.wasm")));
   assert.ok(!cached.some((s) => /admin|api\/|signin|embed/.test(s)));
+  await p.locator(".moves button").nth(1).waitFor();
+  assert.equal(await p.locator("#analytics-consent").count(), 0);
+  const currentTab = await p.evaluate(() => performance.timeOrigin);
+  const position = await p.locator(".moves").innerText();
+  version = "next";
+  await p.evaluate(async () => {
+    // Chromium bypasses Playwright request routing during update() checks.
+    // Register a changed script at the same scope to exercise real activation.
+    await navigator.serviceWorker.register("/sw.js?test-release=2");
+  });
+  await p.waitForFunction(
+    async () => !!(await navigator.serviceWorker.getRegistration())?.waiting,
+  );
+  assert.equal(await p.locator("#pv-update").count(), 0);
+  assert.equal(await p.getByText("Update & reload").count(), 0);
+  assert.equal(await p.evaluate(() => performance.timeOrigin), currentTab);
+  assert.equal(await p.locator(".moves").innerText(), position);
+  await p.goto("https://example.org/");
+  await p.goto(origin + "/");
+  await p.waitForFunction(
+    async () =>
+      (await caches.keys()).includes("playverse-next-test") &&
+      !(await navigator.serviceWorker.getRegistration())?.waiting,
+  );
+  await p.locator("#analytics-settings").waitFor();
+  assert.equal(await p.locator("#analytics-consent").count(), 0);
+  console.log("Silent update, preserved game and consent passed");
   offline = true;
   await context.setOffline(true);
   await p.goto(origin + "/chess-vs-computer/");

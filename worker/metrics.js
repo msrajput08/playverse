@@ -1,3 +1,4 @@
+import { sign } from "./push.js";
 import { origin } from "../src/catalog.js";
 import { service } from "../src/hosts.js";
 export { service };
@@ -116,6 +117,47 @@ export async function events(req, db) {
   await db.batch(ops);
   return end(204);
 }
+// Only called after the owner and UTC date range have been verified.
+async function publicTotals(env, from, to) {
+  if (!env.PLAYVERSE_ROOM_SIGNING_KEY) return null;
+  try {
+    const token = await sign(env.PLAYVERSE_ROOM_SIGNING_KEY, {
+      kind: "totals",
+      from,
+      to,
+      expires: Date.now() + 30000,
+    });
+    const res = await fetch(origin + "/api/page-totals", {
+      headers: { Authorization: "Bearer " + token },
+      redirect: "error",
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!res.ok) return null;
+    const rows = await res.json();
+    if (
+      !Array.isArray(rows) ||
+      rows.length > 366 ||
+      !rows.every(
+        (r) =>
+          /^\d{4}-\d{2}-\d{2}$/.test(r.day) &&
+          r.day >= from &&
+          r.day <= to &&
+          Number.isSafeInteger(r.total) &&
+          r.total >= 0,
+      )
+    )
+      return null;
+    return rows.map(({ day, total }) => ({
+      day,
+      total,
+      metric: "public_request",
+      segment: "Public HTML",
+      ms: 0,
+    }));
+  } catch {
+    return null;
+  }
+}
 async function edge(env, start, end) {
   if (!env.CF_ACCOUNT_ID || !env.CF_ANALYTICS_TOKEN)
     return { status: "Not connected" };
@@ -206,27 +248,37 @@ export async function admin(req, env, shell) {
   )
     return reply("Invalid UTC range", 400);
   const began = Date.now();
-  const [counts, starts, finishes, config, cloudflare] = await Promise.all([
-    db
-      .prepare("SELECT * FROM counters WHERE day BETWEEN ? AND ? ORDER BY day")
-      .bind(from, to)
-      .all(),
-    ...["started", "updated"].map((column, i) =>
+  const [counts, starts, finishes, config, cloudflare, pages] =
+    await Promise.all([
       db
         .prepare(
-          `SELECT date(${column}/1000,'unixepoch') day,mode segment,'${i ? "online_finish" : "online_start"}' metric,count(*) total,0 ms FROM matches WHERE ${column}>=? AND ${column}<? ${i ? "AND result IS NOT NULL" : ""} GROUP BY 1,2`,
+          "SELECT * FROM counters WHERE day BETWEEN ? AND ? ORDER BY day",
         )
-        .bind(start, end)
+        .bind(from, to)
         .all(),
-    ),
-    db
-      .prepare("SELECT " + enabled + " enabled WHERE ?=1")
-      .bind(1)
-      .first(),
-    edge(env, start, end),
-  ]);
+      ...["started", "updated"].map((column, i) =>
+        db
+          .prepare(
+            `SELECT date(${column}/1000,'unixepoch') day,mode segment,'${i ? "online_finish" : "online_start"}' metric,count(*) total,0 ms FROM matches WHERE ${column}>=? AND ${column}<? ${i ? "AND result IS NOT NULL" : ""} GROUP BY 1,2`,
+          )
+          .bind(start, end)
+          .all(),
+      ),
+      db
+        .prepare("SELECT " + enabled + " enabled WHERE ?=1")
+        .bind(1)
+        .first(),
+      edge(env, start, end),
+      publicTotals(env, from, to),
+    ]);
   return reply({
-    rows: [...counts.results, ...starts.results, ...finishes.results],
+    rows: [
+      ...counts.results,
+      ...starts.results,
+      ...finishes.results,
+      ...(pages ?? []),
+    ],
+    publicConnected: pages !== null,
     enabled: !!config.enabled,
     cloudflare,
     elapsed: Date.now() - began,

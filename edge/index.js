@@ -1,5 +1,7 @@
 // Public asset host and hibernating, read-only match fanout. This Worker
 // never has a D1 binding, an identity gateway or the authority's private key.
+import { increment, isPage, readTotals } from "./traffic.js";
+export { PageTotals } from "./traffic.js";
 import { origin } from "../src/catalog.js";
 import { service } from "../src/hosts.js";
 const publicKey = {
@@ -40,15 +42,34 @@ async function verify(raw, kind, env) {
     const msg = JSON.parse(new TextDecoder().decode(bytes));
     if (
       msg.kind === kind &&
-      typeof msg.game === "string" &&
+      (kind === "totals" || typeof msg.game === "string") &&
       msg.expires > Date.now()
     )
       return msg;
   } catch {}
 }
 export default {
-  async fetch(req, env) {
-    if (new URL(req.url).pathname !== "/api/room") return env.ASSETS.fetch(req);
+  async fetch(req, env, ctx) {
+    const path = new URL(req.url).pathname;
+    if (path === "/api/page-totals") {
+      const auth = req.headers.get("Authorization");
+      if (
+        req.method !== "GET" ||
+        !auth?.startsWith("Bearer ") ||
+        auth.length > 1024
+      )
+        return denied();
+      const scope = await verify(auth.slice(7), "totals", env);
+      return scope ? readTotals(env, scope) : denied();
+    }
+    if (path !== "/api/room") {
+      const res = await env.ASSETS.fetch(req);
+      if (isPage(req, path, res))
+        ctx.waitUntil(
+          increment(env).catch(() => console.warn("Page counter unavailable")),
+        );
+      return res;
+    }
     if (!env.ROOMS) return new Response(null, { status: 503 });
     let claim;
     if (

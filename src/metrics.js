@@ -4,19 +4,42 @@ const key = "playverse.analyticsConsent",
   last = "playverse.lastVisit";
 let viewed = false,
   visible = null;
-function allowed() {
+export function privacySignal() {
+  return navigator.globalPrivacyControl || navigator.doNotTrack === "1";
+}
+export function choice() {
   try {
-    return (
-      location.origin === origin &&
-      !location.hash.startsWith("#invite=") &&
-      !navigator.globalPrivacyControl &&
-      navigator.doNotTrack !== "1" &&
-      localStorage.getItem(key) === "allow"
-    );
+    const value = localStorage.getItem(key);
+    return value === "allow" || value === "decline" ? value : null;
   } catch {
-    return false;
+    return null;
   }
 }
+export function saveChoice(value) {
+  if (privacySignal()) return;
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Fail closed if the browser blocks storage.
+    if (value === "allow") return;
+    denied = true;
+  }
+  if (value === "allow") denied = false;
+  dispatchEvent(new Event("pv-consent"));
+}
+let denied = false;
+export function allowed() {
+  return (
+    !denied &&
+    location.origin === origin &&
+    !privateInvite &&
+    !location.hash.startsWith("#invite=") &&
+    !privacySignal() &&
+    choice() === "allow"
+  );
+}
+const privateInvite =
+  typeof location !== "undefined" && location.hash.startsWith("#invite=");
 function send(...events) {
   if (!allowed()) return;
   fetch(liveSite + "/api/events", {
@@ -102,28 +125,39 @@ function end() {
 }
 export function initMetrics() {
   if (location.origin !== origin) return;
-  begin();
+  consent();
   document.addEventListener("visibilitychange", () =>
     document.hidden ? end() : begin(),
   );
   addEventListener("pagehide", end);
   addEventListener("pageshow", begin);
   function consent() {
-    if (allowed()) begin();
-    else {
+    if (allowed()) {
+      window.enablePlayverseAnalytics?.();
+      begin();
+    } else {
+      const tag = document.getElementById("playverse-gtm");
+      if (tag) {
+        window.gtag?.("consent", "update", {
+          analytics_storage: "denied",
+          ad_storage: "denied",
+          ad_user_data: "denied",
+          ad_personalization: "denied",
+        });
+        tag.remove();
+      }
       visible = null;
       viewed = false;
       try {
-        localStorage.removeItem(last);
+        if (choice() !== "allow" || privacySignal() || denied)
+          localStorage.removeItem(last);
       } catch {}
     }
   }
   addEventListener("pv-consent", consent);
   addEventListener("storage", (e) => {
     if (e.key === key || e.key === null) {
-      consent();
-      if (!allowed() && document.getElementById("playverse-gtm"))
-        location.reload();
+      dispatchEvent(new Event("pv-consent"));
     }
   });
 }

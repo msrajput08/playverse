@@ -8,6 +8,7 @@ import {
   connectWidget,
   link as pathFor,
 } from "./surface";
+import { AnalyticsChoice } from "./AnalyticsChoice";
 import { initMetrics } from "./metrics";
 import { track } from "./locale";
 import Race from "./Race";
@@ -1005,6 +1006,7 @@ function App() {
           <Local key={rev} initial={read(gameKey, preset())} {...common} />
         )}
       </main>
+      {!portal && (remote || widget) && <AnalyticsChoice />}
       {!widget && !locked && (
         <div dangerouslySetInnerHTML={{ __html: languageLinks }} />
       )}

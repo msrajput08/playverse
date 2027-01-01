@@ -106,7 +106,6 @@ writeFileSync(
       /<script>\s*window.dataLayer[\s\S]*?<\/script>/,
       "<script>function enablePlayverseAnalytics(){}</script>",
     )
-    .replace("Includes Google Tag Manager on the main site.", "")
     .replace(
       /<meta name="robots"[^>]+>|<link rel="canonical"[^>]+>|<link rel="manifest"[^>]+>/g,
       "",

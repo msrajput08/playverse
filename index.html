@@ -39,6 +39,7 @@
       function gtag(){dataLayer.push(arguments);}
       function enablePlayverseAnalytics() {
         if (navigator.globalPrivacyControl || navigator.doNotTrack === "1" || location.pathname.startsWith("/embed") || location.hash.startsWith('#invite=') || document.getElementById('playverse-gtm')) return;
+        gtag('consent', 'update', {analytics_storage:'granted',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
         window.dataLayer.push({'gtm.start': Date.now(), event: 'gtm.js'});
         const script = document.createElement('script');
         script.id = 'playverse-gtm';
@@ -51,37 +52,5 @@
   <body style="margin: 0; background: #0c0d13">
     <div id="root"></div>
     <script type="module" src="/src/app.jsx"></script>
-    <aside id="analytics-consent" hidden style="position:fixed;bottom:12px;left:12px;right:12px;z-index:9999;background:#20212a;color:white;padding:16px;border-radius:10px;font:14px system-ui">
-      Allow optional analytics for views, referral categories, play, visible time and return visits? Includes Google Tag Manager on the main site. You can decline or change this anytime.
-      <button id="analytics-accept" type="button">Allow</button>
-      <button id="analytics-decline" type="button">Decline</button>
-    </aside>
-    <button id="analytics-settings" type="button" style="position:fixed;bottom:4px;right:4px;z-index:9998;font:11px system-ui">Analytics settings</button>
-    <script>
-      (function(){
-        const panel = document.getElementById('analytics-consent');
-        const key = 'playverse.analyticsConsent';
-        let choice;
-        try { choice = localStorage.getItem(key); } catch {}
-        if (choice === 'allow') enablePlayverseAnalytics();
-        else if (choice !== 'decline') panel.hidden = false;
-        document.getElementById('analytics-settings').onclick = () => { panel.hidden = false; };
-        document.getElementById('analytics-accept').onclick = () => {
-          try { localStorage.setItem(key, 'allow'); } catch {}
-          window.dispatchEvent(new Event('pv-consent'));
-          try { if(localStorage.getItem(key)==='allow') enablePlayverseAnalytics(); } catch {}
-          panel.hidden = true;
-        };
-        document.getElementById('analytics-decline').onclick = () => {
-          try { localStorage.setItem(key, 'decline'); } catch {}
-          panel.hidden = true;
-          window.dispatchEvent(new Event('pv-consent'));
-          if (document.getElementById('playverse-gtm')) {
-            gtag('consent', 'update', {analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
-            location.reload();
-          }
-        };
-      })();
-    </script>
   </body>
 </html>

@@ -6,7 +6,12 @@ self.addEventListener("install", (event) =>
       const cache = await caches.open(cacheName);
       await cache.addAll(
         FILES.map(
-          (path) => new Request(path, { cache: "reload", credentials: "omit" }),
+          (path) =>
+            new Request(path, {
+              cache: "reload",
+              credentials: "omit",
+              headers: { "X-Playverse-Precache": "1" },
+            }),
         ),
       );
     })(),
@@ -22,14 +27,6 @@ self.addEventListener("activate", (event) =>
     })(),
   ),
 );
-self.addEventListener("message", (event) => {
-  if (
-    event.data === "activate" &&
-    event.source?.url &&
-    new URL(event.source.url).origin === self.location.origin
-  )
-    event.waitUntil(self.skipWaiting());
-});
 self.addEventListener("fetch", (event) => {
   const req = event.request,
     url = new URL(req.url);
@@ -38,7 +35,9 @@ self.addEventListener("fetch", (event) => {
   // The allowlist excludes authentication, API data, admin and embed pages.
   if (req.mode === "navigate" && PAGES.includes(path)) {
     event.respondWith(
-      fetch(req).catch(async () => (await caches.open(cacheName)).match("/")),
+      fetch(req, { cache: "no-cache" }).catch(async () =>
+        (await caches.open(cacheName)).match("/"),
+      ),
     );
   } else if (path !== "/" && FILES.includes(path) && !url.search) {
     event.respondWith(

@@ -59,7 +59,13 @@ function exportRows({ from, to, rows, cloudflare }) {
     ],
     ...rows.map((r) => [
       r.day,
-      ["request", "api", "online_start", "online_finish"].includes(r.metric)
+      [
+        "public_request",
+        "request",
+        "api",
+        "online_start",
+        "online_finish",
+      ].includes(r.metric)
         ? "Operations"
         : "Opt-in",
       r.metric,
@@ -96,18 +102,20 @@ function exportRows({ from, to, rows, cloudflare }) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 const measures = {
+  public_request: "Public page requests",
   api: "API requests",
-  request: "Page requests",
   online_start: "Online starts",
   online_finish: "Online finishes",
-  page: "Page views",
+  page: "Opt-in views",
   start: "Starts",
   finish: "Finishes",
   session: "Sessions",
 };
 function Report({ data }) {
   const { rows, from, to, elapsed, cloudflare } = data;
-  const [metric, select] = useState("api"),
+  const [metric, select] = useState(
+      data.publicConnected ? "public_request" : "api",
+    ),
     [point, hover] = useState(null);
   const count = (m) => group(rows, m),
     api = count("api"),
@@ -172,6 +180,7 @@ function Report({ data }) {
         <span>
           <Activity size={17} /> D1 responded · report {elapsed} ms
         </span>
+        <span>Game host · {fmt(count("request"))} page requests</span>
         <span>
           Mean API{" "}
           {api ? Math.round(group(rows, "api", "ms") / api) + " ms" : "—"}
@@ -198,6 +207,7 @@ function Report({ data }) {
               .map(([key, title]) => (
                 <button
                   key={key}
+                  disabled={key === "public_request" && !data.publicConnected}
                   aria-pressed={metric === key}
                   onClick={() => {
                     select(key);
@@ -205,7 +215,11 @@ function Report({ data }) {
                   }}
                 >
                   {title}
-                  <b>{fmt(count(key))}</b>
+                  <b>
+                    {key === "public_request" && !data.publicConnected
+                      ? "Unavailable"
+                      : fmt(count(key))}
+                  </b>
                 </button>
               ))}
           </div>
@@ -248,10 +262,12 @@ function Report({ data }) {
         </div>
       </section>
       <p>
-        Server counts cover requests reaching the game Worker and online matches
-        in D1. Static CDN hits may bypass this Worker. Online start tracking
-        began with this release. Views, browser sessions and requests are
-        separate counts. Unique visitors are not measured.
+        Public page requests count successful HTML loads, including repeat
+        visits and refreshes. Offline loads are excluded. Game host requests are
+        separate. Opt-in views can overlap these counts. Unique visitors are not
+        measured. Public totals start at rollout.
+        {!data.publicConnected &&
+          " The public counter is unavailable for this report."}
       </p>
       <div className="grid">
         <Table
