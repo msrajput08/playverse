@@ -161,6 +161,7 @@ try {
   );
   await a.locator(".chat").screenshot({ path: "/tmp/chatmobile.png" });
   await b.screenshot({ path: "/tmp/chat.jpg", fullPage: true });
+  await click(a, "Close");
   await click(b, "Report");
   await b.getByText("Reported", { exact: true }).waitFor();
   assert.ok(!(await b.locator(".chat input").count()));

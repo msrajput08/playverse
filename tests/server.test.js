@@ -326,3 +326,31 @@ test("only active game participants get short-lived stream subscriptions", async
   await request("b", "resign", { game, version: 0 });
   assert.equal((await request("a", "room", { game }))[0], 409);
 });
+test("only the recipient can decline, clocks continue and repeated offers require a new move", async () => {
+  const { send, pair, tick } = setup();
+  const { w, b, game } = await pair();
+  const offered = await send(w, "offer", { game, version: 0 });
+  assert.equal(offered.draw, "w");
+  await send(w, "decline", { game, version: 1 }, 400);
+  await send("c", "decline", { game, version: 1 }, 404);
+  tick(850);
+  const declined = await send(b, "decline", { game, version: 1 });
+  assert.equal(declined.declined, true);
+  assert.equal(declined.draw, null);
+  assert.equal(declined.version, 2);
+  assert.equal(declined.fen, offered.fen);
+  assert.equal(declined.elapsed, 850);
+  await send(b, "accept", { game, version: 1 }, 409);
+  await send(w, "offer", { game, version: 2 }, 400);
+  tick(450);
+  const move = await send(w, "move", {
+    game,
+    version: 2,
+    from: "e2",
+    to: "e4",
+  });
+  assert.equal(move.wc, offered.wc - 1300);
+  assert.equal(move.declined, false);
+  await send(b, "offer", { game, version: 3 });
+  assert.equal((await send(w, "accept", { game, version: 4 })).result, "draw");
+});

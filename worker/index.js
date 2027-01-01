@@ -49,7 +49,9 @@ export async function handle(request, db, now = Date.now(), runtime) {
     (member || guest) &&
     typeof data.game === "string" &&
     data.game &&
-    ["move", "poll", "resign", "offer", "accept", "room"].includes(data.op);
+    ["move", "poll", "resign", "offer", "accept", "decline", "room"].includes(
+      data.op,
+    );
   let snapshot;
   if (direct && data.op === "poll" && Number.isSafeInteger(data.version)) {
     const started = Date.now(),
@@ -513,7 +515,9 @@ export async function handle(request, db, now = Date.now(), runtime) {
   const m = modeFor(g.mode);
   if (!g.result) {
     const remaining = g[side + "c"] - Math.max(0, now - g.updated);
-    const change = ["move", "resign", "offer", "accept"].includes(data.op);
+    const change = ["move", "resign", "offer", "accept", "decline"].includes(
+      data.op,
+    );
     if (change && data.version !== g.version)
       return fail("Position changed. Updating board…", 409);
     if (change || remaining <= 0) {
@@ -531,11 +535,15 @@ export async function handle(request, db, now = Date.now(), runtime) {
         end(material.length ? invert(side) : "draw", "Time expired");
       } else if (data.op === "resign") end(invert(color), "Resignation");
       else if (data.op === "offer") {
+        if (g.draw === "declined")
+          return fail("Play a move before offering again");
         if (g.draw) return fail("Draw already offered");
         g.draw = color;
-      } else if (data.op === "accept") {
+      } else if (data.op === "accept" || data.op === "decline") {
         if (g.draw !== invert(color)) return fail("No offer");
-        end("draw", "Agreement");
+        // Clear on the next legal move. Neither player can spam the same position.
+        if (data.op === "decline") g.draw = "declined";
+        else end("draw", "Agreement");
       } else {
         if (color !== side) return fail("Wait for your turn");
         const { from, to, promotion } = data;
@@ -699,7 +707,8 @@ export async function handle(request, db, now = Date.now(), runtime) {
     moves: JSON.parse(g.moves),
     result: g.result,
     reason: g.reason,
-    draw: g.draw,
+    draw: g.draw === "declined" ? null : g.draw,
+    declined: g.draw === "declined",
     delta: g.delta * (color === "w" ? 1 : -1),
     white: white.alias,
     black: black.alias,
@@ -711,7 +720,7 @@ export async function handle(request, db, now = Date.now(), runtime) {
   };
   if (
     data.stream === true &&
-    ["move", "offer", "accept", "resign"].includes(data.op)
+    ["move", "offer", "accept", "decline", "resign"].includes(data.op)
   )
     view.packet = await publish(runtime, id, view);
   return reply(view);

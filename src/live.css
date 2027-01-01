@@ -1,0 +1,485 @@
+.matchSurface {
+  position: relative;
+  container-type: inline-size;
+}
+.livePanel .moveSummary {
+  display: none;
+}
+.livePanel .moveSummary:has(.drawReceipt) {
+  display: flex;
+}
+.drawReceipt {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: #f3cf90;
+  font: 600 14px var(--face);
+}
+.drawReceipt svg {
+  width: 17px;
+}
+.drawAction.offered:disabled,
+.drawAction.incoming {
+  opacity: 1;
+  color: #ffdc9d;
+  background: #56432b;
+}
+.drawCard.finish {
+  z-index: 11;
+  animation-delay: 0s;
+  max-height: 98%;
+  overflow: auto;
+  gap: 10px;
+}
+.drawCard > span {
+  color: #deded5;
+  font-size: 14px;
+}
+.drawChoices {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.drawChoices button {
+  flex: 1;
+  padding: 8px 6px;
+  font-size: 14px;
+  min-height: 44px;
+  min-width: 0;
+  line-height: 1.2;
+}
+.drawChoices .primary {
+  flex: 1.3;
+}
+.drawChoices button svg {
+  width: 16px;
+}
+.drawCard .dismiss {
+  min-height: 40px;
+  width: 40px;
+}
+@container (max-width:330px) {
+  .drawCard.finish {
+    width: 96%;
+    padding: 12px;
+    gap: 6px;
+  }
+  .drawCard .drawChoices svg {
+    display: none;
+  }
+  .drawCard .laurel svg {
+    width: 24px;
+  }
+}
+
+.matchSheet .shade {
+  top: var(--sheet-y, 0px);
+  height: var(--sheet-h, 100dvh);
+  bottom: auto;
+  background: #070d0bab;
+  backdrop-filter: none;
+  align-items: end;
+  z-index: 30;
+}
+.matchSheet .dialog {
+  width: min(100%, 540px);
+  border-radius: 24px 24px 0 0;
+  padding: 14px 18px max(14px, env(safe-area-inset-bottom));
+  gap: 10px;
+  max-height: calc(var(--sheet-h, 100dvh) - 8px);
+  overscroll-behavior: contain;
+  box-shadow: 0 -12px 42px #06080780;
+}
+.matchSheet .dialog > .split {
+  margin: 0;
+}
+.matchSheet .dialog > .split:first-child h2 {
+  font-size: 25px;
+  color: #fff5e1;
+}
+.matchSheet .dialog > .split:first-child button {
+  width: 42px;
+  min-height: 42px;
+}
+.matchSheet .dialog > .split:not(:first-child) small {
+  font-size: 12px;
+}
+.matchSheet .dialog .chatlog {
+  min-height: 54px;
+  max-height: min(32dvh, 270px);
+  flex: 1 1 auto;
+  background: #101714;
+  border: 1px solid #ffffff0f;
+  border-radius: 12px;
+  padding: 6px;
+}
+.matchSheet .dialog .chatlog:empty {
+  display: none;
+}
+.matchSheet .dialog .moves {
+  height: min(45dvh, 350px);
+  overflow-y: auto;
+}
+.matchSheet .dialog .moves p {
+  padding: 16px;
+}
+.matchSheet .dialog .replies {
+  margin: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+.matchSheet .dialog .replies button {
+  min-height: 39px;
+  flex: none;
+}
+.matchSheet .dialog form {
+  margin: 0;
+  position: sticky;
+  bottom: 0;
+  background: #19221f;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .matchSheet .dialog {
+    animation: risePanel 0.17s ease-out;
+  }
+  @keyframes risePanel {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+  }
+  .chat .unread {
+    animation: newChat 0.25s ease-out;
+  }
+  @keyframes newChat {
+    from {
+      transform: scale(0.72);
+    }
+    65% {
+      transform: scale(1.18);
+    }
+  }
+}
+@media (max-width: 860px), (max-height: 540px) and (max-width: 1024px) {
+  /* During play the mode selector is already locked. Give that space to the board. */
+  #root > div:has(.liveBoard) {
+    --safe: env(safe-area-inset-bottom, 0px);
+    --seat-height: clamp(44px, 6.8dvh, 58px);
+    --board-space: calc(100dvh - var(--safe) - 218px - 2 * var(--seat-height));
+    min-height: 100dvh;
+    padding-bottom: var(--safe);
+    display: flex;
+    flex-direction: column;
+  }
+  #root > div:has(.liveBoard) :is(header nav, footer) {
+    display: none;
+  }
+  #root > div:has(.liveBoard) .head {
+    height: 50px;
+    padding: 0;
+    gap: 4px;
+    width: 95%;
+    flex-wrap: nowrap;
+  }
+  #root > div:has(.liveBoard) .brand {
+    font-size: 20px;
+    gap: 6px;
+  }
+  #root > div:has(.liveBoard) .brand b {
+    display: none;
+  }
+  #root > div:has(.liveBoard) .brand span {
+    width: 30px;
+    height: 30px;
+  }
+  #root > div:has(.liveBoard) .tools {
+    gap: 1px;
+    margin-inline-start: auto;
+  }
+  #root > div:has(.liveBoard) .tools :is(button, select) {
+    min-height: 38px;
+    padding: 4px 7px;
+  }
+  #root > div:has(.liveBoard) .tools .avatar {
+    font-size: 0;
+    gap: 0;
+  }
+  #root > div:has(.liveBoard) .avatar svg:last-child {
+    display: none;
+  }
+  #root > div main:has(.liveBoard) {
+    width: min(96%, 600px);
+    margin: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 0 8px;
+  }
+  #root main .liveBoard {
+    order: 0;
+    align-self: center;
+    max-width: max(236px, var(--board-space));
+  }
+  .liveBoard .seat {
+    height: var(--seat-height);
+    min-height: 0;
+    padding: 4px;
+    gap: 7px;
+  }
+  .liveBoard .seat strong {
+    font: 600 14px/1.1 var(--face);
+    max-height: 100%;
+    overflow: hidden;
+  }
+  .liveBoard .seat .clock {
+    font-size: 20px;
+    min-width: 78px;
+    text-align: center;
+    padding: 6px 8px;
+    margin-inline-start: auto;
+    margin-inline-end: 0;
+  }
+  .liveBoard .taken {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    flex-shrink: 2;
+  }
+  .liveBoard .taken svg {
+    min-width: 0;
+  }
+  .liveBoard .portrait {
+    height: 32px;
+    width: 32px;
+    border-radius: 9px;
+  }
+  .liveBoard .portrait svg {
+    height: 19px;
+    width: 19px;
+  }
+  .liveBoard .matchTools {
+    flex-wrap: nowrap;
+    min-height: 40px;
+    gap: 4px;
+  }
+  .liveBoard .matchTools .control {
+    flex: none;
+    gap: 4px;
+  }
+  .liveBoard .matchTools .control button {
+    min-height: 40px;
+    background: transparent;
+    padding: 6px;
+    color: #d6d9d4;
+  }
+  .liveBoard .matchStatus {
+    line-height: 1.1;
+    min-width: 0;
+    gap: 4px;
+  }
+  .liveBoard .queueBar:not(:has(button)) {
+    position: absolute;
+    height: 1px;
+    width: 1px;
+    min-height: 0;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .liveBoard .queueBar:has(button) {
+    position: absolute;
+    top: calc(100% + var(--seat-height));
+    inset-inline-end: 0;
+  }
+  .liveBoard:has(.queueBar button) .matchTools .control {
+    visibility: hidden;
+  }
+  #root main .livePanel {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px;
+    width: 100%;
+    max-width: 520px;
+    border-radius: 18px;
+    background: linear-gradient(120deg, #243029, #18211e);
+  }
+  .livePanel > .kicker,
+  .livePanel > p:not([role="alert"]) {
+    display: none;
+  }
+  .livePanel > h2 {
+    font: 600 16px/1.2 var(--face);
+    letter-spacing: 0;
+    grid-column: 1/3;
+    padding: 2px 4px;
+    align-self: center;
+  }
+  .livePanel .moveSummary {
+    display: flex;
+    grid-column: 3/5;
+    align-items: center;
+    justify-content: flex-end;
+    padding-inline: 3px;
+    text-align: end;
+    font-size: 13px;
+    color: #d6c6ac;
+    font-weight: 700;
+  }
+  .livePanel .drawReceipt {
+    font-size: 13px;
+    line-height: 1.1;
+  }
+  .livePanel > .chat,
+  .livePanel > .chat[open] {
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    min-width: 0;
+  }
+  .livePanel > button,
+  .livePanel > .chat > summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    min-width: 0;
+    min-height: 60px;
+    gap: 5px;
+    border-radius: 12px;
+    padding: 6px 1px;
+    flex-direction: column;
+    background: #ffffff08;
+    border: 1px solid #ffffff0d;
+    font-size: 12px;
+    font-weight: 600;
+    color: #e3e9e4;
+    line-height: 1.15;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .livePanel > .chat > summary {
+    height: 100%;
+  }
+  .livePanel > .chat > summary .chevron {
+    display: none;
+  }
+  .livePanel > button svg,
+  .livePanel > .chat > summary > svg {
+    width: 21px;
+    height: 21px;
+  }
+  .livePanel > .chat > summary:focus-visible {
+    outline: 2px solid var(--accent);
+  }
+  .livePanel > .chat > summary:has(.unread),
+  .livePanel > .drawAction:is(.incoming, .offered) {
+    background: #e6b66419;
+    border-color: #edc68d66;
+    color: #f9d496;
+  }
+  .livePanel .chat .unread {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: 2px;
+    inset-inline-start: 56%;
+    border: 2px solid #303728;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 4px;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1;
+    background: #ffcf7c;
+    color: #20170f;
+  }
+  .livePanel > .resignAction {
+    color: #f4b8a5;
+  }
+  .livePanel > p[role="alert"] {
+    grid-column: 1/-1;
+    color: #ffcdac;
+  }
+  .liveBoard .squares.sculpt {
+    margin-block: 5%;
+  }
+  .liveBoard .seat strong {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 380px) {
+  #root > div:has(.liveBoard) .brand span {
+    display: none;
+  }
+  .liveBoard .matchTools .control button {
+    font-size: 0;
+    gap: 0;
+    min-width: 39px;
+  }
+  .liveBoard .matchTools .control button svg {
+    display: block;
+    width: 18px;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 1024px) {
+  #root > div:has(.liveBoard) {
+    --panel-width: min(38vw, 320px);
+    --panel-edge: calc((100vw - min(54vw, 100dvh - 92px - var(--safe)) - 14px - var(--panel-width)) / 2);
+  }
+  #root > div:has(.liveBoard) header {
+    position: absolute;
+    inset-inline-end: var(--panel-edge);
+    bottom: var(--safe);
+    width: var(--panel-width);
+    border: 0;
+    background: transparent;
+  }
+  #root > div:has(.liveBoard) header :is(.brand, select) {
+    display: none;
+  }
+  #root > div:has(.liveBoard) header .tools {
+    margin-inline: auto;
+  }
+  #root > div:has(.liveBoard .queueBar button) header {
+    visibility: hidden;
+  }
+  #root > div main:has(.liveBoard) {
+    flex-direction: row;
+    width: 96%;
+    max-width: 800px;
+    gap: 14px;
+    justify-content: center;
+  }
+  #root main .liveBoard {
+    max-width: min(54vw, calc(100dvh - 92px - var(--safe)));
+  }
+  .liveBoard .seat {
+    height: 38px;
+  }
+  .liveBoard .matchTools {
+    position: absolute;
+    inset-inline-end: var(--panel-edge);
+    top: 6px;
+    width: var(--panel-width);
+  }
+  #root main .livePanel {
+    width: var(--panel-width);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .livePanel > h2,
+  .livePanel .moveSummary {
+    grid-column: 1/-1;
+    justify-content: center;
+    text-align: center;
+  }
+  .liveBoard .queueBar:has(button) {
+    position: fixed;
+    inset-inline-end: var(--panel-edge);
+    top: auto;
+    bottom: 8px;
+  }
+}

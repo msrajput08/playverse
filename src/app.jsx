@@ -89,6 +89,7 @@ import { search, warmEngine } from "./fish";
 import "@fontsource-variable/outfit";
 import "@fontsource-variable/manrope";
 import "./style.css";
+import "./live.css";
 const guestBuild = standalone || (import.meta.env.MODE === "guest" && !remote);
 const signIn = import.meta.env.PORTAL
   ? ""
@@ -1006,7 +1007,7 @@ function App() {
           <Local key={rev} initial={read(gameKey, preset())} {...common} />
         )}
       </main>
-      {!portal && (remote || widget) && <AnalyticsChoice />}
+      {!locked && !portal && (remote || widget) && <AnalyticsChoice />}
       {!widget && !locked && (
         <div dangerouslySetInnerHTML={{ __html: languageLinks }} />
       )}
@@ -1073,6 +1074,7 @@ function App() {
                 replay={(id) => go("online", id)}
               />
             )}
+            {locked && !portal && (remote || widget) && <AnalyticsChoice />}
           </Frame>
         )
       )}

@@ -10,24 +10,31 @@ import {
 import { t, lang } from "./locale";
 import { read, save } from "./tools";
 import { replies } from "./chatState";
+import { MatchSheet } from "./MatchActions";
 import { api } from "./ui";
 
 const time = new Intl.DateTimeFormat(lang, {
   hour: "2-digit",
   minute: "2-digit",
 });
-export default function Chat({ game, notify, room }) {
+export default function Chat({ game, notify, room, compact, sheet, setSheet }) {
   const [mute, M] = useState(() => read("mute-" + game.id, false)),
     [value, V] = useState(""),
     [error, E] = useState(""),
     [busy, B] = useState(false),
     [cooldown, Cool] = useState(false),
     [reported, R] = useState([]),
-    [open, Open] = useState(false),
+    [expanded, expand] = useState(false),
     [seen, Seen] = useState(null),
     [pinned, Pin] = useState(true),
     [visible, Visible] = useState(!document.hidden),
     log = useRef();
+  const open = compact ? sheet === "chat" : expanded;
+  function toggle(next) {
+    if (compact) setSheet(next ? "chat" : null);
+    else expand(next);
+    Pin(true);
+  }
   const chats = game.chat || [];
   const last = chats.at(-1);
   const unread = mute
@@ -89,24 +96,8 @@ export default function Chat({ game, notify, room }) {
     Pin(true);
     E("");
   }
-  return (
-    <details
-      className="chat"
-      onToggle={(e) => {
-        Open(e.currentTarget.open);
-        Pin(true);
-      }}
-    >
-      <summary>
-        {mute ? <VolumeX /> : <MessageCircle />}
-        {t("Chat")}
-        {!!unread && (
-          <span className="unread" role="status" aria-label={t("New messages")}>
-            {unread}
-          </span>
-        )}
-        <ChevronDown className="chevron" />
-      </summary>
+  const contents = (
+    <>
       <div className="split">
         <small>
           {t("Keep personal details private.")}{" "}
@@ -207,6 +198,37 @@ export default function Chat({ game, notify, room }) {
       )}
       {reported.length > 0 && <small role="status">{t("Reported")}</small>}
       {error && <p role="alert">{error}</p>}
+    </>
+  );
+  return (
+    <details className="chat" open={open}>
+      <summary
+        onClick={(e) => {
+          e.preventDefault();
+          toggle(!open);
+        }}
+        aria-expanded={open}
+      >
+        {mute ? <VolumeX /> : <MessageCircle />}
+        <span>{t("Chat")}</span>
+        {!!unread && (
+          <span
+            className="unread"
+            role="status"
+            aria-label={t("New messages") + " " + unread}
+          >
+            {unread}
+          </span>
+        )}
+        <ChevronDown className="chevron" />
+      </summary>
+      {compact
+        ? open && (
+            <MatchSheet title={t("Chat")} close={() => toggle(false)}>
+              {contents}
+            </MatchSheet>
+          )
+        : contents}
     </details>
   );
 }

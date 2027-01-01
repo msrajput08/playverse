@@ -138,7 +138,72 @@ try {
   console.log("Median", (list[4] + list[5]) / 2, "polls", count);
   if (rooms) {
     assert.ok(count <= 4);
+    await b.locator(".chat summary").click();
+    await click(b, "Nice move!");
+    await b.locator(".chat summary").click();
+    await a.locator(".unread").waitFor();
+    for (const [width, height] of [
+      [390, 844],
+      [360, 640],
+      [320, 568],
+      [768, 1024],
+      [844, 390],
+      [568, 320],
+    ]) {
+      await a.setViewportSize({ width, height });
+      await a.locator(".openMoves").waitFor();
+      const layout = await a.evaluate(() => ({
+        size: [innerWidth, innerHeight],
+        scroll: [
+          scrollX,
+          scrollY,
+          document.body.scrollWidth,
+          document.documentElement.scrollHeight,
+        ],
+        bounds: [
+          ".squares",
+          ".matchTools",
+          ".head .avatar",
+          ".matchTools .control button",
+          ".unread",
+          ".resignAction",
+          ".chat summary",
+          ".drawAction",
+          ".openMoves",
+        ].map((sel) => {
+          const r = document.querySelector(sel).getBoundingClientRect();
+          return [sel, ...[r.left, r.top, r.right, r.bottom].map(Math.round)];
+        }),
+      }));
+      const [x, y, w, h] = layout.scroll;
+      assert.ok(
+        !x && !y && w <= width + 1 && h <= height + 1,
+        JSON.stringify(layout),
+      );
+      for (const [selector, left, top, right, bottom] of layout.bounds) {
+        assert.ok(
+          left >= -1 &&
+            top >= -1 &&
+            right <= width + 1 &&
+            bottom <= height + 1 &&
+            right > left &&
+            bottom > top,
+          selector + " " + JSON.stringify(layout),
+        );
+      }
+      console.log("One-screen match", width, height);
+      if (process.env.QA_SHOTS)
+        await a.screenshot({ path: "/tmp/match" + width + ".png" });
+    }
+    await a.setViewportSize({ width: 390, height: 844 });
+    await click(a, "Moves");
+    await a.locator(".matchSheet .moves").getByText("O-O").waitFor();
+    await a.keyboard.press("Escape");
     await a.locator(".chat summary").click();
+    await a.locator(".chatlog").getByText("Nice move!").waitFor();
+    await a.locator(".unread").waitFor({ state: "hidden" });
+    if (process.env.QA_SHOTS)
+      await a.screenshot({ path: "/tmp/sheet.png", animations: "disabled" });
     await click(a, "Nice move!");
     await b.locator(".unread").waitFor();
     await b.context().setOffline(true);
@@ -146,9 +211,36 @@ try {
     await a.locator('[title="WebSocket"]').waitFor({ state: "hidden" });
     await b.context().setOffline(false);
     for (const p of [a, b]) await p.locator('[title="WebSocket"]').waitFor();
+    await a.locator(".chat input").fill("draft");
+    await click(b, "Offer draw");
+    await a.locator(".drawCard").waitFor();
+    await a.locator(".matchSheet").waitFor({ state: "hidden" });
+    if (process.env.QA_SHOTS)
+      await a.screenshot({
+        path: "/tmp/draw-mobile.png",
+        animations: "disabled",
+      });
+    await click(a, "View board");
+    await click(a, "Draw offer");
+    await click(a, "Decline");
+    await b
+      .getByRole("button", { name: "Draw declined", exact: true })
+      .waitFor();
+    await a.locator(".chat summary").click();
+    assert.equal(await a.locator(".chat input").inputValue(), "draft");
+    await click(a, "Close");
+    await white.locator("[data-sq=d2]").click();
+    await white.locator("[data-sq=d3]").click();
     await click(a, "Offer draw");
+    await b.locator(".drawCard").waitFor();
+    if (process.env.QA_SHOTS)
+      await b.screenshot({
+        path: "/tmp/draw-desktop.png",
+        animations: "disabled",
+      });
     await click(b, "Accept draw");
     for (const p of [a, b]) await p.locator(".finish").waitFor();
+    assert.deepEqual(errors, []);
     console.log("Socket move delivery, chat and draw passed");
   }
 } finally {

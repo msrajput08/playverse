@@ -4,6 +4,7 @@ import { moveConfirmed } from "./match";
 import { newestChat } from "./chatState";
 import { track } from "./locale";
 import Chat from "./Chat";
+import { MatchActions, DrawCard, useCompactMatch } from "./MatchActions";
 import { local, shareBase, pageIndex, t, detail, name } from "./locale";
 import { useEffect, useState, useRef, useMemo } from "react";
 import { Chess } from "chess.js";
@@ -13,7 +14,7 @@ import {
   Globe2,
   Link2,
   Copy as CopyIcon,
-  Flag,
+  CheckCheck,
   Handshake,
   Trophy,
   Radio,
@@ -133,7 +134,9 @@ export default function Online({
     location.hash.startsWith("#invite=") ? location.hash.slice(8) : "",
   );
   const link = invite ? shareBase + local(3) + "#invite=" + invite : "";
-  const scroll = useRef();
+  const compact = useCompactMatch();
+  const [sheet, setSheet] = useState(null);
+  const [minimized, minimize] = useState(false);
   const failures = useRef(0);
   const uncertain = useRef(null);
   const [resume, setResume] = useState(() => select || active || null);
@@ -152,9 +155,7 @@ export default function Online({
   }, [receipt]);
   const clockAnchor = useRef(0);
   const historyCache = useRef(null);
-  useEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [m?.moves.length]);
+
   const queued = useRef(null),
     busy = useRef(null),
     stale = useRef(false),
@@ -201,6 +202,22 @@ export default function Online({
         received: Date.now(),
       };
       clockAnchor.current = updated.received - updated.elapsed;
+      if (!old || old.draw !== response.draw) {
+        minimize(false);
+        if (
+          response.draw &&
+          response.draw !== response.color &&
+          !response.result
+        ) {
+          setSheet(null);
+          C(false);
+          if (old) sound("deal");
+        }
+      }
+      if (response.result) {
+        setSheet(null);
+        C(false);
+      }
       current.current = updated;
       Set(updated);
       if (!old) {
@@ -387,6 +404,11 @@ export default function Online({
     };
   }, []);
   const live = !!m && !m.result;
+  const incomingDraw = live && m.draw && m.draw !== m.color;
+  const showDraw = incomingDraw && !minimized && !sheet && !confirm;
+  useEffect(() => {
+    if (!compact) setSheet(null);
+  }, [compact]);
   useEffect(() => {
     if (!live || offline) return;
     const id = m.id;
@@ -730,6 +752,8 @@ export default function Online({
   }
   function lobby() {
     Set(null);
+    setSheet(null);
+    minimize(false);
     setReceipt(null);
     current.current = null;
     V(null);
@@ -738,56 +762,65 @@ export default function Online({
   const allowed = live && m.color === g.turn() && !pending && !interrupted;
   return (
     <>
-      <div className="boardArea">
+      <div className={live ? "boardArea liveBoard" : "boardArea"}>
         {seat(flip ? "w" : "b")}
-        <Board
-          {...settings}
-          flip={flip}
-          game={preview?.board || show}
-          last={preview?.move || last}
-          outcome={
-            review === null &&
-            m.result && {
-              reason: m.reason?.split(" · ")[0],
-              winner: m.result,
-              side: m.color,
-              again: lobby,
+        <div className="matchSurface">
+          <Board
+            {...settings}
+            flip={flip}
+            game={preview?.board || show}
+            last={preview?.move || last}
+            outcome={
+              review === null &&
+              m.result && {
+                reason: m.reason?.split(" · ")[0],
+                winner: m.result,
+                side: m.color,
+                again: lobby,
+              }
             }
-          }
-          reservePremove={settings.premoves && live}
-          premoveSide={
-            settings.premoves &&
-            !interrupted &&
-            live &&
-            !pending &&
-            !preview &&
-            !confirm &&
-            m.color
-          }
-          open={allowed && !preview}
-          play={(v) => {
-            if (busy.current && busy.current.op !== "poll") return;
-            const board = new Chess(g.fen());
-            const move = board.move(v);
-            if (!move.san.endsWith("#"))
-              sound(move.captured ? "capture" : "move");
-            uncertain.current = {
-              id: m.id,
-              ply: m.moves.length,
-              lan: move.lan,
-            };
-            setReceipt(null);
-            Preview({ board, move });
-            send("move", { from: v.from, to: v.to, promotion: v.promotion });
-          }}
-        />
+            reservePremove={settings.premoves && live}
+            premoveSide={
+              settings.premoves &&
+              !interrupted &&
+              live &&
+              !pending &&
+              !preview &&
+              !confirm &&
+              m.color
+            }
+            open={allowed && !preview}
+            play={(v) => {
+              if (busy.current && busy.current.op !== "poll") return;
+              const board = new Chess(g.fen());
+              const move = board.move(v);
+              if (!move.san.endsWith("#"))
+                sound(move.captured ? "capture" : "move");
+              uncertain.current = {
+                id: m.id,
+                ply: m.moves.length,
+                lan: move.lan,
+              };
+              setReceipt(null);
+              Preview({ board, move });
+              send("move", { from: v.from, to: v.to, promotion: v.promotion });
+            }}
+          />
+          {showDraw && (
+            <DrawCard
+              disabled={pending || interrupted}
+              close={() => minimize(true)}
+              answer={send}
+            />
+          )}
+        </div>
         {seat(flip ? "b" : "w")}
         <div className="matchTools">
           {live && statusLine}
           <Controls paint={paint} flip={() => F(!flip)} />
         </div>
       </div>
-      <aside className="panel">
+      <aside className={live ? "panel livePanel" : "panel"}>
         <span className="kicker">
           {m.mode} · {m.rated ? t("Rated") : t("Casual")}
         </span>
@@ -802,7 +835,34 @@ export default function Online({
               ? t("Your move")
               : t("Opponent’s move")}
         </h2>
+        {live && (
+          <div className="moveSummary" aria-live="polite">
+            {m.draw || m.declined ? (
+              <span className="drawReceipt">
+                {m.draw === m.color ? <CheckCheck /> : <Handshake />}
+                {t(
+                  m.declined
+                    ? "Draw declined"
+                    : incomingDraw
+                      ? "Draw offer"
+                      : "Draw offered",
+                )}
+              </span>
+            ) : (
+              <bdi dir="ltr">
+                {last
+                  ? Math.ceil(moves.length / 2) +
+                    (last.color === "w" ? ". " : "… ") +
+                    last.san
+                  : groups[m.mode]}
+              </bdi>
+            )}
+          </div>
+        )}
         <Chat
+          compact={compact && live}
+          sheet={sheet}
+          setSheet={setSheet}
           key={m.id}
           game={m}
           room={stream.current}
@@ -856,38 +916,19 @@ export default function Online({
             )}
           </>
         ) : (
-          <>
-            <div className="moves" ref={scroll}>
-              {moves.map(
-                (v, i) =>
-                  i % 2 === 0 && (
-                    <div key={i}>
-                      <small>{i / 2 + 1}.</small>
-                      <b>{v.san}</b>
-                      <b>{moves[i + 1]?.san}</b>
-                    </div>
-                  ),
-              )}
-            </div>
-            <p>{t("Clocks run while you are away.")}</p>
-            <button
-              disabled={pending || interrupted || m.draw === m.color}
-              onClick={() => send(m.draw ? "accept" : "offer")}
-            >
-              <Handshake />
-              {!m.draw
-                ? t("Offer draw")
-                : m.draw === m.color
-                  ? t("Draw offered")
-                  : t("Accept draw")}
-            </button>
-            <button disabled={pending || interrupted} onClick={() => C(true)}>
-              <Flag />
-              {t("Resign")}
-            </button>
-          </>
+          <MatchActions
+            game={m}
+            moves={moves}
+            compact={compact}
+            disabled={pending || interrupted}
+            sheet={sheet}
+            setSheet={setSheet}
+            send={send}
+            resign={() => C(true)}
+            reopen={() => minimize(false)}
+          />
         )}
-        {error && <p>{error}</p>}
+        {error && <p role="alert">{error}</p>}
       </aside>
       {confirm && live && (
         <Frame title="Resign match?" close={() => C(false)}>

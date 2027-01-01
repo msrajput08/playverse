@@ -105,6 +105,10 @@ Join game|Unirme|खेल में जुड़ें|Entrar na partida|Beitre
 World rankings|Ranking mundial|विश्व रैंकिंग|Ranking mundial|Weltrangliste|Classement mondial|Peringkat dunia|الترتيب العالمي
 Worldwide matchmaking|Partidas mundiales|दुनिया भर में खेलें|Partidas mundiais|Weltweit spielen|Jeu mondial|Laga global|اللعب العالمي
 Cancel search|Cancelar búsqueda|खोज रोकें|Cancelar busca|Suche beenden|Annuler la recherche|Batalkan|إلغاء البحث
+Draw offer|Oferta de tablas|ड्रॉ का प्रस्ताव|Proposta de empate|Remisangebot|Proposition de nulle|Tawaran remis|عرض تعادل
+Your opponent offers a draw.|Tu rival ofrece tablas.|आपके प्रतिद्वंद्वी ने ड्रॉ का प्रस्ताव दिया है।|Seu adversário propõe empate.|Dein Gegner bietet Remis an.|Votre adversaire propose la nulle.|Lawan menawarkan remis.|يعرض خصمك التعادل.
+Draw declined|Tablas rechazadas|ड्रॉ अस्वीकार हुआ|Empate recusado|Remis abgelehnt|Nulle refusée|Remis ditolak|رُفض التعادل
+No moves yet|Aún no hay jugadas|अभी कोई चाल नहीं|Nenhum lance ainda|Noch keine Züge|Aucun coup joué|Belum ada langkah|لا توجد نقلات بعد
 Offer draw|Ofrecer tablas|ड्रॉ का प्रस्ताव|Oferecer empate|Remis anbieten|Proposer la nulle|Tawarkan remis|اعرض التعادل
 Accept draw|Aceptar tablas|ड्रॉ स्वीकारें|Aceitar empate|Remis annehmen|Accepter la nulle|Terima remis|اقبل التعادل
 Resign|Abandonar|हार मानें|Desistir|Aufgeben|Abandonner|Menyerah|استسلم
