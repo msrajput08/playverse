@@ -123,6 +123,9 @@ Report|Denunciar|रिपोर्ट|Denunciar|Melden|Signaler|Laporkan|إبل
 Reported|Denunciado|रिपोर्ट किया|Denunciado|Gemeldet|Signalé|Dilaporkan|تم الإبلاغ
 Send|Enviar|भेजें|Enviar|Senden|Envoyer|Kirim|إرسال
 Keep personal details private.|No compartas datos personales.|निजी जानकारी साझा न करें।|Não compartilhe dados pessoais.|Keine persönlichen Daten teilen.|Gardez vos informations privées.|Jaga kerahasiaan data pribadi.|لا تشارك معلوماتك الشخصية.
+Email|Correo|ईमेल|E-mail|E-Mail|E-mail|Email|البريد الإلكتروني
+Create account|Crear cuenta|खाता बनाएँ|Criar conta|Konto erstellen|Créer un compte|Buat akun|إنشاء حساب
+Existing account|Cuenta existente|पुराना खाता|Conta existente|Bestehendes Konto|Compte existant|Akun lama|حساب موجود
 Sign in|Iniciar sesión|साइन इन करें|Entrar|Anmelden|Se connecter|Masuk|تسجيل الدخول
 Sign out|Cerrar sesión|साइन आउट|Sair|Abmelden|Se déconnecter|Keluar|تسجيل الخروج
 Appearance|Apariencia|दिखावट|Aparência|Darstellung|Apparence|Tampilan|المظهر

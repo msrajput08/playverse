@@ -1,6 +1,7 @@
 import { platform } from "./platforms/plugin.js";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -40,6 +41,13 @@ export default defineConfig(({ mode }) => {
   const portal = platform(mode);
   return {
     ...portal,
+    ...(!portal.build && !existsSync(".openai/hosting.json")
+      ? {
+          build: {
+            rollupOptions: { input: ["index.html", "account/index.html"] },
+          },
+        }
+      : {}),
     esbuild: { jsx: "automatic" },
     server: { host: "0.0.0.0", allowedHosts: ["terminal.local"] },
     plugins: [

@@ -345,26 +345,63 @@ export function History({
 export function fromMove(s) {
   return { from: s.slice(0, 2), to: s.slice(2, 4), promotion: s[4] || "q" };
 }
+function marker() {
+  try {
+    return (
+      document.cookie.match(
+        /(?:^|;\s*)__Host-pv-change=([a-f0-9-]{36})(?:;|$)/,
+      )?.[1] || ""
+    );
+  } catch {
+    return "";
+  }
+}
+const playerSession = remote && marker();
+export function watchAccount() {
+  if (!remote) return;
+  const check = () => {
+    if (!document.hidden && marker() !== playerSession) location.reload();
+  };
+  window.addEventListener("pageshow", check);
+  document.addEventListener("visibilitychange", check);
+  return () => {
+    window.removeEventListener("pageshow", check);
+    document.removeEventListener("visibilitychange", check);
+  };
+}
 let seat = "";
 try {
   if (!standalone) seat = localStorage.getItem("pv2-seat") || "";
 } catch {}
 export async function api(op, params = {}, signal) {
-  const res = await fetch(remote ? liveSite + "/api/guest" : "/api/play", {
-    credentials: remote ? "omit" : "same-origin",
-    method: "POST",
-    signal:
-      signal ??
-      (typeof AbortSignal.timeout === "function"
-        ? AbortSignal.timeout(12500)
-        : undefined),
-    headers: {
-      "Content-Type": "application/json",
-      ...(remote && seat ? { "X-Playverse-Seat": seat } : {}),
+  const guest = remote && !playerSession;
+  const res = await fetch(
+    playerSession
+      ? "/api/member"
+      : guest
+        ? liveSite + "/api/guest"
+        : "/api/play",
+    {
+      credentials: guest ? "omit" : "same-origin",
+      method: "POST",
+      signal:
+        signal ??
+        (typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(12500)
+          : undefined),
+      headers: {
+        "Content-Type": "application/json",
+        ...(playerSession ? { "x-pv-change": playerSession } : {}),
+        ...(guest && seat ? { "X-Playverse-Seat": seat } : {}),
+      },
+      body: JSON.stringify({ op, ...params }),
     },
-    body: JSON.stringify({ op, ...params }),
-  });
-  if (remote && res.headers.has("x-playverse-seat")) {
+  );
+  if (playerSession && res.status === 401) {
+    if (!document.hidden && marker() !== playerSession) location.reload();
+    throw Error("Sign in again to reconnect.");
+  }
+  if (guest && res.headers.has("x-playverse-seat")) {
     seat = res.headers.get("x-playverse-seat");
     try {
       localStorage.setItem("pv2-seat", seat);

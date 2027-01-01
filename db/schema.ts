@@ -102,3 +102,35 @@ export const preferences = sqliteTable("preferences", {
   name: text().primaryKey(),
   enabled: integer().notNull(),
 });
+
+// Email is a private sign-in identifier only, never an authority for linking.
+export const playerLogins = sqliteTable("player_logins", {
+  lookup: text().primaryKey(),
+  player: text().notNull().unique(),
+  salt: text().notNull(),
+  verifier: text().notNull(),
+  recovery: text().notNull(),
+  generation: integer().notNull(),
+});
+export const playerSessions = sqliteTable(
+  "player_sessions",
+  {
+    digest: text().primaryKey(),
+    player: text().notNull(),
+    generation: integer().notNull(),
+    expires: integer().notNull(),
+  },
+  (t) => [
+    index("session_expiry").on(t.expires),
+    index("session_player").on(t.player),
+  ],
+);
+export const loginAttempts = sqliteTable(
+  "login_attempts",
+  {
+    bucket: text().primaryKey(),
+    count: integer().notNull(),
+    expires: integer().notNull(),
+  },
+  (t) => [index("attempt_expiry").on(t.expires)],
+);

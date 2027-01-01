@@ -118,7 +118,11 @@ export default function Online({
   lock,
 }) {
   const [mode, M] = useState("rapid"),
-    [rated, R] = useState(false),
+    [rated, R] = useState(
+      () =>
+        location.hash === "#online" &&
+        new URLSearchParams(location.search).get("rated") === "1",
+    ),
     [m, Set] = useState(null),
     [waiting, W] = useState(false),
     [pending, B] = useState(false),

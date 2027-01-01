@@ -1,3 +1,4 @@
+import { proxy } from "./accounts.js";
 // Public asset host and hibernating, read-only match fanout. This Worker
 // never has a D1 binding, an identity gateway or the authority's private key.
 import { increment, isPage, readTotals } from "./traffic.js";
@@ -51,6 +52,19 @@ async function verify(raw, kind, env) {
 export default {
   async fetch(req, env, ctx) {
     const path = new URL(req.url).pathname;
+    if (path === "/api/account" || path === "/api/member")
+      return proxy(req, env);
+    if (path === "/account/" || path === "/account/index.html") {
+      const asset = await env.ASSETS.fetch(req);
+      const res = new Response(asset.body, asset);
+      res.headers.set("Cache-Control", "private, no-store");
+      res.headers.set("Referrer-Policy", "no-referrer");
+      res.headers.set(
+        "Content-Security-Policy",
+        "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'",
+      );
+      return res;
+    }
     if (path === "/api/page-totals") {
       const auth = req.headers.get("Authorization");
       if (

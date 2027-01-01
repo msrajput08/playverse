@@ -37,3 +37,34 @@ The managed game Worker keeps D1, guest and member authentication, the chess rul
 Only a current participant receives a signed 30-minute subscription. The browser sends the ticket as a WebSocket subprotocol over TLS. Do not log handshake headers. Both the direct server notification and a client-forwarded copy carry a signed, short-lived server snapshot. The room verifies signatures, scopes updates to the exact match and suppresses duplicate versions. Attachments survive hibernation. The room stores no game history. The client checks the authoritative position after pairing, on visibility changes, near clock expiry and at intervals of up to 12 seconds. A missing key, unsupported room or unpaired opponent leaves normal HTTP synchronization available.
 
 For an isolated test run npm ci --prefix tests/load and npm run build. Set CHROME_PATH to Chromium and compare PV_ROOMS=1 PV_DB_DELAY_MS=45 node tests/latency.mjs against PV_DB_DELAY_MS=45 node tests/latency.mjs. The harness connects two intercepted Chromium sessions to local workerd with disposable keys, tests event forwarding and reconnect, and reports the first opponent frame. It excludes WAN routing and uses simulated database delay. The direct publish route and socket delivery are also tested independently. CPU, API writes, room duration and request quotas depend on traffic. Watch account usage before increasing distribution.
+
+## Email player accounts
+
+The Cloudflare website serves /account/ as an isolated entry point with no analytics.
+The player can register, log in, log out or recover access with a single-use code.
+Each email is an unverified, case-insensitive login identifier. There is no outbound email,
+inbox verification or automatic account linking. Do not send mail or grant ownership
+based on these identifiers. Managed identities and the analytics owner gate are unchanged.
+Existing players must use their original sign-in to reach their previous history.
+Portal ZIPs and embeds remain guest-only.
+
+Deploy the game service with migration 0004 and a persistent random 32-byte or
+longer PLAYER_KEY secret before releasing the public Worker. Keep that secret stable.
+It keys email lookups and credential verifiers. Losing or overwriting it would lock
+players out. Rotation would require a separate migration plan. Never log request
+bodies, session headers, cookies, proofs or recovery codes.
+
+The public Worker proxies only the two player routes. Its opaque 14-day session
+cookie is Secure, host-only and HttpOnly. The readable random change marker only
+detects account switches. The server looks up a digest of the session and checks
+the current account generation on every member request. A password reset rotates
+the recovery code and invalidates all previous generations. Password derivation uses
+browser PBKDF2-SHA256 (600k iterations, scoped to the login), followed by independent
+server PBKDF2-SHA256 with a random salt (100k iterations) and a secret HMAC.
+Treat the browser proof as password-equivalent. Registration may reveal that a login
+identifier is taken. Do not use account creation as evidence of verified email.
+
+Run npm test and npm run build, then node tests/account-browser.mjs with Playwright
+Chromium available. The browser test uses a disposable local database and intercepts
+all traffic. Run a Wrangler dry run to check the public bindings. A public-domain
+cutover also requires updating the origin allowlist and player links.

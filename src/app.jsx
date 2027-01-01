@@ -1,3 +1,4 @@
+import { watchAccount } from "./ui";
 import { appendPgn } from "./motion";
 import { EmbedCode } from "./EmbedCode";
 import {
@@ -12,7 +13,7 @@ import { AnalyticsChoice } from "./AnalyticsChoice";
 import { initMetrics } from "./metrics";
 import { track } from "./locale";
 import Race from "./Race";
-import { languages, guide } from "./catalog";
+import { languages, guide, origin } from "./catalog";
 import {
   lang,
   pageIndex,
@@ -91,11 +92,19 @@ import "@fontsource-variable/manrope";
 import "./style.css";
 import "./live.css";
 const guestBuild = standalone || (import.meta.env.MODE === "guest" && !remote);
-const signIn = import.meta.env.PORTAL
+const legacyLogin = import.meta.env.PORTAL
   ? ""
   : (remote || guestBuild ? liveSite : "") +
     "/signin-with-chatgpt?return_to=" +
     encodeURIComponent(local(0));
+function accountURL(mode = "login", rated = false) {
+  const params = new URLSearchParams({ mode, lang, page: String(idx) });
+  if (rated) params.set("rated", "1");
+  const hash = rated ? "#online" : location.hash;
+  // Do not send an invitation fragment to the server or a third party.
+  return origin + "/account/?" + params + hash;
+}
+const signIn = standalone ? "" : accountURL();
 const levels = [
   "First steps",
   "Beginner",
@@ -601,16 +610,29 @@ function Account({ profile, stats, login, replay, locked, localReplay }) {
         <a
           className="exit"
           href={
-            "/signout-with-chatgpt?return_to=" + encodeURIComponent(local(0))
+            remote
+              ? accountURL("logout")
+              : "/signout-with-chatgpt?return_to=" +
+                encodeURIComponent(local(0))
           }
           target="_top"
         >
           {t("Sign out")}
         </a>
       ) : (
-        <a className="primary exit" target="_top" href={login}>
-          {t("Sign in")}
-        </a>
+        <>
+          <a className="primary exit" target="_top" href={login}>
+            {t("Sign in")} · {t("Email")}
+          </a>
+          <a className="exit" target="_top" href={accountURL("register")}>
+            {t("Create account")}
+          </a>
+          {!remote && (
+            <a className="exit" target="_top" href={legacyLogin}>
+              {t("Existing account")}
+            </a>
+          )}
+        </>
       )}
       <h4>{t("Finished on this device")}</h4>
       <Recents locked={locked} open={localReplay} />
@@ -687,6 +709,7 @@ function page() {
   return "play";
 }
 function App() {
+  useEffect(watchAccount, []);
   const [tab, T] = useState(page),
     [settings, setSettings] = useState(() => ({
       three: false,
@@ -728,7 +751,7 @@ function App() {
       guestBuild
         ? window.location.assign(liveSite + local(0) + "#rankings")
         : M("rank"),
-    login = signIn;
+    login = accountURL();
   function go(target, id = null) {
     if (locked) return;
     if ((guestBuild || (remote && warn && !profile)) && target === "online")
@@ -991,7 +1014,7 @@ function App() {
             {...{
               refresh,
               rank,
-              login,
+              login: accountURL("login", true),
               select,
               active: profile?.active,
               lock: K,

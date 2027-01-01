@@ -1,3 +1,4 @@
+import { playerAccess } from "./accounts.js";
 import { sign, publish } from "./push.js";
 import { replies } from "../src/chatState.js";
 import { admin, events, record } from "./metrics.js";
@@ -35,11 +36,14 @@ export async function handle(request, db, now = Date.now(), runtime) {
   }
   if (!data || typeof data !== "object")
     return json({ error: "Invalid request" }, 400);
-  const member = request.headers.get("oai-authenticated-user-id");
+  const playerId = runtime?.playerId;
+  const member = playerId || request.headers.get("oai-authenticated-user-id");
   const guest = request.headers
     .get("cookie")
     ?.match(/(?:^|;\s*)pvseat=([a-f0-9-]{36})(?:;|$)/)?.[1];
-  const uid = member ? "m:" + member : "g:" + (guest || crypto.randomUUID());
+  const uid =
+    playerId ??
+    (member ? "m:" + member : "g:" + (guest || crypto.randomUUID()));
   const stmt = (q, ...args) => db.prepare(q).bind(...args);
   const player = () => stmt("SELECT * FROM players WHERE id=?", uid).first();
   const fail = (message, code = 400) => json({ error: message }, code);
@@ -738,7 +742,8 @@ export default {
           }),
       );
     if (path === "/api/events") return events(request, env.DB);
-    const api = path === "/api/play" || path === "/api/guest";
+    const account = path === "/api/account" || path === "/api/member";
+    const api = account || path === "/api/play" || path === "/api/guest";
     const page =
       request.method === "GET" &&
       (path === "" ||
@@ -748,15 +753,21 @@ export default {
           u.pathname ===
             pathFor(route(u.pathname).lang, route(u.pathname).index)));
     const start = Date.now();
-    const play = (req, db) =>
-      handle(req, db, Date.now(), { key: env.PLAYVERSE_ROOM_SIGNING_KEY, ctx });
+    const play = (req, db, playerId) =>
+      handle(req, db, Date.now(), {
+        key: env.PLAYVERSE_ROOM_SIGNING_KEY,
+        ctx,
+        playerId,
+      });
     let res;
     try {
-      res = api
-        ? await (path === "/api/play"
-            ? play(request, env.DB)
-            : publicGuest(request, env.DB, play))
-        : await serve(request, env, u);
+      res = account
+        ? await playerAccess(request, env, play)
+        : api
+          ? await (path === "/api/play"
+              ? play(request, env.DB)
+              : publicGuest(request, env.DB, play))
+          : await serve(request, env, u);
     } catch {
       res = json({ error: "Service unavailable. Please retry." }, 503);
     }
@@ -764,7 +775,7 @@ export default {
       ctx.waitUntil(
         record(
           env.DB,
-          page ? "page" : path.slice(5),
+          page ? "page" : account ? "play" : path.slice(5),
           res.status,
           Date.now() - start,
         ).catch(() => {}),
