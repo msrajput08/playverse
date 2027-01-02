@@ -95,13 +95,17 @@ function contentFor(origin) {
   };
 }
 export function lessonAd(base, path) {
-  return `<aside hidden lang="en" dir="ltr" data-lesson-ad="${path === "/learn/" ? "native" : "banner"}" data-origin="${base}" aria-label="Advertisement">
-    <small>ADVERTISEMENT</small>
-    <p>Allow Adsterra ads on Playverse for 90 days? Its partners may use cookies, device data and your IP address to deliver and measure ads. <a href="/privacy/#adsterra">Privacy details</a></p>
-    <div data-creative></div>
+  const kind = path === "/learn/" ? "native" : path.startsWith("/learn/") ? "lesson" : "game";
+  const unit = (name) => `<div hidden data-placement="${name}"><small>ADVERTISEMENT</small><div data-creative></div></div>`;
+  return `<aside hidden lang="en" dir="ltr" data-lesson-ad="${kind}" data-origin="${base}" aria-label="Advertising">
+    <div data-inventory>${kind === "native" ? unit("native") : unit("desktop") + unit("mobile") + (kind === "game" ? unit("rectangle") : "")}</div>
+    <div data-choice>
+    <p>Allow Adsterra ads on games, results and lessons for 90 days? Its partners may use cookies, device data and your IP address to deliver and measure ads. <a href="/privacy/#adsterra">Privacy details</a></p>
+
     <button type="button" data-allow>Allow ads</button>
     <button type="button" data-dismiss>Decline</button>
     <button type="button" data-settings hidden>Ad settings</button>
+    <small data-notice role="status"></small></div>
   </aside><script defer src="/lesson-ad.js"></script>`;
 }
 
@@ -130,9 +134,9 @@ export function informationPages(base, gameHost = base, lessonAds = false) {
 <body><header><a class="brand" href="/"><img alt="" width="34" height="34" src="/knight.svg">Playverse Chess</a><a href="/learn/">Learn</a><a class="play" href="/">Play chess →</a></header>
 <main><small>${study ? "CHESS PRACTICE" : "PLAYVERSE CHESS"}</small><h1>${title}</h1>
 ${body}
-${lessonAds && path === "/privacy/" ? `<h2 id="adsterra">Optional ads on game and lesson pages</h2>
-<p>When you choose “Allow ads”, Playverse loads an Adsterra unit through bauval.org. The provider and its partners receive network requests and may process your IP address, device information, cookies and identifiers for ad selection, measurement and fraud prevention. See <a href="https://adsterra.com/privacy-policy/" rel="noreferrer">Adsterra’s privacy policy</a>.</p>
-<p>We save Allow or Decline in this browser for 90 days when storage is available. Allow lets ads load automatically on game and lesson pages. Choose Ad settings below the board or lesson to change your choice. Decline removes the current frame and prevents future loads. It cannot undo earlier requests. Clearing browser data removes your choice. Optional analytics is separate.</p>` : ""}
+${lessonAds && ["/privacy/", "/cookies/"].includes(path) ? `<h2 id="adsterra">Optional ads on game and lesson pages</h2>
+<p>When you choose “Allow ads”, Playverse loads third-party scripts from bauval.org directly on the page for Adsterra banners and native ads. These scripts can access page content and browser storage. The provider and its partners receive network requests and may process your IP address, device information, cookies and identifiers for ad selection, measurement and fraud prevention. See <a href="https://adsterra.com/privacy-policy/" rel="noreferrer">Adsterra’s privacy policy</a>.</p>
+<p>We save Allow or Decline in this browser for 90 days when storage is available. Allow covers visible game, result and lesson placements. Global Privacy Control and Do Not Track suppress these ads. Choose Ad settings below the board or lesson to change your choice. Decline removes visible ads and stops new requests by Playverse. Reload after your game to unload scripts already running. Third-party cookies may remain until cleared. It cannot undo earlier requests. Clearing browser data removes your choice. Optional analytics is separate.</p>` : ""}
 ${study && path !== "/learn/" ? '<p><a href="/learn/">← All lessons</a></p>' : ""}
 ${lessonAds && study ? lessonAd(base, path) : ""}
 </main><footer>${siteLinks(path)}</footer></body></html>\n`;

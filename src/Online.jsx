@@ -1,3 +1,4 @@
+import { useAdBreak } from "./useAdBreak.js";
 import { openRoom } from "./room";
 import { ClockValue, MatchStatus } from "./MatchStatus";
 import { moveConfirmed } from "./match";
@@ -411,6 +412,7 @@ export default function Online({
     };
   }, []);
   const live = !!m && !m.result;
+  useAdBreak(!!m?.result);
   const incomingDraw = live && m.draw && m.draw !== m.color;
   const showDraw = incomingDraw && !minimized && !sheet && !confirm;
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { mockAds } from "./mock-ads.mjs";
 import { split, dir, origin, rewrite } from "./web-host.mjs";
 import { chromium } from "playwright";
 import { database } from "./db.js";
@@ -94,6 +95,7 @@ async function tab(width) {
         dir + url.pathname + (url.pathname.endsWith("/") ? "index.html" : ""),
     });
   });
+  if (split) await mockAds(p);
   return p;
 }
 const click = (p, name) => p.getByRole("button", { name, exact: true }).click();
