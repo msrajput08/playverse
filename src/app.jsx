@@ -45,6 +45,12 @@ const defaultGameKey = [2, 4, 9, 10].includes(idx) ? "game-" + idx : "game";
 function preset() {
   return start(idx !== 9, idx === 10 ? 0 : 2);
 }
+const sponsor = document.getElementById("game-sponsor");
+function placeSponsor(host) {
+  if (!host || !sponsor || sponsor.parentElement === host) return;
+  host.append(sponsor);
+  sponsor.hidden = false;
+}
 const languageLinks = guide(lang, idx, pathFor, standalone);
 document.documentElement.lang = lang;
 document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
@@ -1130,6 +1136,7 @@ function App() {
         )}
       </main>
       {!locked && !portal && (remote || widget) && <AnalyticsChoice />}
+      {!standalone && sponsor && <div className="game-ad-space" ref={placeSponsor} />}
       {!widget && !locked && (
         <div dangerouslySetInnerHTML={{ __html: languageLinks }} />
       )}

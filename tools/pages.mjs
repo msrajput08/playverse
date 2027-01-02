@@ -15,7 +15,7 @@ import {
   guide,
   origin as gameOrigin,
 } from "../src/catalog.js";
-import { informationPages } from "./information.mjs";
+import { informationPages, lessonAd } from "./information.mjs";
 import { publishing } from "./publisher.mjs";
 const dir = process.argv[2] || "dist/client";
 const pagesBuild = process.argv.includes("--pages");
@@ -60,6 +60,13 @@ const template = readFileSync(dir + "/index.html", "utf8")
     "</head>",
     '<meta name="theme-color" content="#101513"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"></head>',
   );
+const lessonAds =
+  target === "vercel" && !managed && !pagesBuild &&
+  process.env.VERCEL_ENV === "production" &&
+  (process.env.PLAYVERSE_ADSTERRA ?? "enabled") === "enabled";
+if (lessonAds) copyFileSync("tools/lesson-ad.js", dir + "/lesson-ad.js");
+else rmSync(dir + "/lesson-ad.js", {force:true});
+
 const urls = [];
 const redirects = [];
 const robots = readFileSync("public/robots.txt", "utf8").replace(
@@ -144,19 +151,14 @@ for (const lang of codes)
       )
       .replace(
         '<div id="root"></div>',
-        '<div id="root">' + guide(lang, i) + "</div>",
+        (lessonAds ? '<div id="game-sponsor" hidden>' + lessonAd(origin, path) + '</div>' : "") +
+          '<div id="root">' + guide(lang, i) + "</div>",
       );
     mkdirSync(dir + path, { recursive: true });
     writeFileSync(dir + path + "index.html", html);
   }
 const gamePaths = urls.map((url) => new URL(url).pathname);
 copyFileSync("tools/reading.css", dir + "/reading.css");
-const lessonAds =
-  target === "vercel" && !managed && !pagesBuild &&
-  process.env.VERCEL_ENV === "production" &&
-  (process.env.PLAYVERSE_ADSTERRA ?? "enabled") === "enabled";
-if (lessonAds) copyFileSync("tools/lesson-ad.js", dir + "/lesson-ad.js");
-else rmSync(dir + "/lesson-ad.js", {force:true});
 for (const { path, html } of informationPages(
   origin,
   pagesBuild ? gameOrigin : origin,

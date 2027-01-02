@@ -2041,3 +2041,11 @@ nav button {
 }
 .site-links a:hover,
 #analytics-consent a { text-decoration: underline; }
+
+.game-ad-space { width: min(100%, 740px); margin: 24px auto; }
+.game-ad-space [data-lesson-ad] { padding: 18px 0; text-align: center; color: #d2ded6; border-block: 1px solid var(--line); }
+.game-ad-space [hidden] { display: none; }
+.game-ad-space [data-lesson-ad] p { margin: 10px auto; padding: 0 12px; max-width: 62ch; line-height: 1.5; }
+.game-ad-space [data-lesson-ad] a { color: #edc788; text-decoration: underline; }
+.game-ad-space [data-lesson-ad] button:not([hidden]) { display: inline-flex; margin: 4px; }
+.game-ad-space iframe { display: block; margin: 12px auto; border: 0; }

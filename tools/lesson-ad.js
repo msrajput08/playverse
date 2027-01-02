@@ -1,5 +1,4 @@
-// Copied by the Vercel production build only when explicitly enabled.
-// No third-party request or stored preference before a per-page opt-in.
+// Production only. Advertising preferences are independent of analytics.
 (() => {
   const slot = document.querySelector("[data-lesson-ad]");
   if (!slot || window !== window.top || location.origin !== slot.dataset.origin ||
@@ -28,31 +27,44 @@
   const allow = slot.querySelector("[data-allow]");
   const dismiss = slot.querySelector("[data-dismiss]");
   const area = slot.querySelector("[data-creative]");
-  let active = null;
-  let closed = false;
-  function close() {
-    closed = true;
-    area.replaceChildren();
-    slot.hidden = true;
-    observer.disconnect();
+  const settings = slot.querySelector("[data-settings]");
+  const key = "playverse.adsterra.v1";
+  const duration = 90 * 86400000;
+  let active = null, visible = false, editing = false, served = false;
+  function read() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key));
+      if (saved?.expires > Date.now() && ["allow","decline"].includes(saved.value)) return saved.value;
+    } catch {}
+    return null;
   }
-  const observer = new ResizeObserver(() => {
-    if (closed) return;
-    // Never reload or swap an impression automatically on resize.
-    if (active) {
-      if (!native && available() < active.width) close();
-      return;
+  let choice = read();
+  function setChoice(value) {
+    choice = value;
+    editing = false;
+    try {
+      localStorage.setItem(key, JSON.stringify({value, expires: Date.now() + duration}));
+    } catch {
+      try { localStorage.removeItem(key); } catch {}
     }
-    slot.hidden = !selectUnit();
-  });
-  // Observe the parent since a hidden slot has no width.
-  observer.observe(slot.parentElement);
-  slot.hidden = !selectUnit();
-  allow.addEventListener("click", () => {
-    if (closed || active) return;
+    update();
+  }
+  function update() {
     const unit = selectUnit();
-    if (!unit) return;
+    if (active && (choice !== "allow" || (!native && available() < active.width))) {
+      area.replaceChildren();
+      active = null;
+    }
+    const ask = !choice || editing;
+    slot.hidden = !unit && !choice;
+    slot.querySelector("p").hidden = !ask;
+    slot.querySelector("small").hidden = !ask && !active;
+    allow.hidden = dismiss.hidden = !ask;
+    settings.hidden = ask;
+    if (!visible || !unit || served || editing || choice !== "allow") return;
+    served = true;
     active = unit;
+    slot.querySelector("small").hidden = false;
     const frame = document.createElement("iframe");
     frame.title = "Adsterra advertisement";
     frame.sandbox = "allow-scripts allow-popups";
@@ -60,11 +72,28 @@
     frame.width = String(unit.width);
     frame.height = String(unit.height);
     frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><style>body{margin:0}</style></head><body>${creativeFor(unit)}</body></html>`;
-    slot.querySelector("p").hidden = true;
-    allow.hidden = true;
-    dismiss.textContent = "Remove ad";
     area.append(frame);
+  }
+  allow.addEventListener("click", () => setChoice("allow"));
+  dismiss.addEventListener("click", () => setChoice("decline"));
+  settings.addEventListener("click", () => {
+    editing = true;
+    update();
+    allow.focus();
   });
-  dismiss.addEventListener("click", close);
-  window.addEventListener("pagehide",close,{once:true});
+  function sync() {
+    choice = read();
+    editing = false;
+    update();
+  }
+  window.addEventListener("storage", e => {
+    if (e.key === key || e.key === null) sync();
+  });
+  window.addEventListener("pageshow", e => { if (e.persisted) sync(); });
+  new ResizeObserver(update).observe(slot.parentElement);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    update();
+  }).observe(slot);
+  update();
 })();

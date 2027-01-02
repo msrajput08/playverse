@@ -94,13 +94,14 @@ function contentFor(origin) {
     ],
   };
 }
-function lessonAd(base, path) {
-  return `<aside hidden data-lesson-ad="${path === "/learn/" ? "native" : "banner"}" data-origin="${base}" aria-label="Advertisement">
+export function lessonAd(base, path) {
+  return `<aside hidden lang="en" dir="ltr" data-lesson-ad="${path === "/learn/" ? "native" : "banner"}" data-origin="${base}" aria-label="Advertisement">
     <small>ADVERTISEMENT</small>
-    <p>Allow Adsterra to load an ad on this page? Its partners may use cookies, device data and your IP address to deliver and measure ads. <a href="/privacy/#adsterra">Privacy details</a></p>
+    <p>Allow Adsterra ads on Playverse for 90 days? Its partners may use cookies, device data and your IP address to deliver and measure ads. <a href="/privacy/#adsterra">Privacy details</a></p>
     <div data-creative></div>
-    <button type="button" data-allow>Allow on this page</button>
+    <button type="button" data-allow>Allow ads</button>
     <button type="button" data-dismiss>Decline</button>
+    <button type="button" data-settings hidden>Ad settings</button>
   </aside><script defer src="/lesson-ad.js"></script>`;
 }
 
@@ -129,9 +130,9 @@ export function informationPages(base, gameHost = base, lessonAds = false) {
 <body><header><a class="brand" href="/"><img alt="" width="34" height="34" src="/knight.svg">Playverse Chess</a><a href="/learn/">Learn</a><a class="play" href="/">Play chess →</a></header>
 <main><small>${study ? "CHESS PRACTICE" : "PLAYVERSE CHESS"}</small><h1>${title}</h1>
 ${body}
-${lessonAds && path === "/privacy/" ? `<h2 id="adsterra">Optional lesson ads</h2>
-<p>When you choose “Allow on this page”, Playverse loads an Adsterra unit through bauval.org. The provider and its partners receive network requests and may process your IP address, device information, cookies and identifiers for ad selection, measurement and fraud prevention. See <a href="https://adsterra.com/privacy-policy/" rel="noreferrer">Adsterra’s privacy policy</a>.</p>
-<p>Decline to skip the ad. Remove ad closes the frame and stops further activity in it. It cannot undo earlier requests. Browser settings let you clear stored site data. Your choice applies only to this page and is separate from optional game analytics.</p>` : ""}
+${lessonAds && path === "/privacy/" ? `<h2 id="adsterra">Optional ads on game and lesson pages</h2>
+<p>When you choose “Allow ads”, Playverse loads an Adsterra unit through bauval.org. The provider and its partners receive network requests and may process your IP address, device information, cookies and identifiers for ad selection, measurement and fraud prevention. See <a href="https://adsterra.com/privacy-policy/" rel="noreferrer">Adsterra’s privacy policy</a>.</p>
+<p>We save Allow or Decline in this browser for 90 days when storage is available. Allow lets ads load automatically on game and lesson pages. Choose Ad settings below the board or lesson to change your choice. Decline removes the current frame and prevents future loads. It cannot undo earlier requests. Clearing browser data removes your choice. Optional analytics is separate.</p>` : ""}
 ${study && path !== "/learn/" ? '<p><a href="/learn/">← All lessons</a></p>' : ""}
 ${lessonAds && study ? lessonAd(base, path) : ""}
 </main><footer>${siteLinks(path)}</footer></body></html>\n`;
