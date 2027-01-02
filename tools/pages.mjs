@@ -154,7 +154,7 @@ copyFileSync("tools/reading.css", dir + "/reading.css");
 const lessonAds =
   target === "vercel" && !managed && !pagesBuild &&
   process.env.VERCEL_ENV === "production" &&
-  process.env.PLAYVERSE_ADSTERRA === "enabled";
+  (process.env.PLAYVERSE_ADSTERRA ?? "enabled") === "enabled";
 if (lessonAds) copyFileSync("tools/lesson-ad.js", dir + "/lesson-ad.js");
 else rmSync(dir + "/lesson-ad.js", {force:true});
 for (const { path, html } of informationPages(
