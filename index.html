@@ -82,7 +82,7 @@
       }
     </script>
 
-    <!-- Analytics: load only after analytics consent -->
+    <!-- Vercel Web Analytics: independent of optional Google Analytics consent -->
     <script>
       window.dataLayer = window.dataLayer || [];
 
@@ -93,7 +93,12 @@
       function enableVercelAnalytics() {
         if (
           location.hostname !== "onlinechess-ten.vercel.app" ||
-          document.getElementById("playverse-vercel-analytics")
+          document.getElementById("playverse-vercel-analytics") ||
+          navigator.globalPrivacyControl ||
+          navigator.doNotTrack === "1" ||
+          location.pathname.startsWith("/embed") ||
+          location.pathname.startsWith("/admin") ||
+          location.hash.startsWith("#invite=")
         ) {
           return;
         }
@@ -111,6 +116,11 @@
         document.head.appendChild(script);
       }
 
+      // Enable Vercel Web Analytics by default.
+      // Independent of the optional analytics consent popup.
+      enableVercelAnalytics();
+
+      // Google Analytics / GTM: explicit consent required.
       function enablePlayverseAnalytics() {
         if (
           navigator.globalPrivacyControl ||
@@ -122,10 +132,7 @@
           return;
         }
 
-        // Enable Vercel Web Analytics on Vercel only
-        enableVercelAnalytics();
-
-        // Prevent duplicate Google Tag Manager loading
+        // Prevent duplicate Google Tag Manager loading.
         if (document.getElementById("playverse-gtm")) {
           return;
         }
