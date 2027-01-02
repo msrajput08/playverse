@@ -3,7 +3,7 @@ import { Miniflare, Response } from "miniflare";
 import { build } from "esbuild";
 import assert from "node:assert/strict";
 import { origin } from "../../src/catalog.js";
-import { service } from "../../src/hosts.js";
+import { service, vercel } from "../../src/hosts.js";
 const code = await build({
   entryPoints: ["edge/index.js"],
   bundle: true,
@@ -35,6 +35,17 @@ try {
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), { ok: true });
   assert.match(r.headers.get("set-cookie"), /HttpOnly/);
+  const next = await mf.dispatchFetch(origin + "/api/frontend/account", {
+    method: "POST",
+    headers: {
+      origin: vercel,
+      "Content-Type": "application/json",
+      "Sec-Fetch-Site": "same-origin",
+    },
+    body: JSON.stringify({ op: "login" }),
+  });
+  assert.equal(next.status, 200);
+  assert.match(next.headers.get("set-cookie"), /HttpOnly/);
   redirect = true;
   assert.equal((await submit()).status, 502);
   console.log(

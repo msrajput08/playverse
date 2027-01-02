@@ -1,3 +1,4 @@
+import { vercel } from "../../src/hosts.js";
 import { Miniflare } from "miniflare";
 import { build } from "esbuild";
 import { origin } from "../../src/catalog.js";
@@ -45,8 +46,8 @@ export async function rooms() {
   const ticket = (color, expires = Date.now() + 30000) =>
     sign(secret, { kind: "seat", game: "g", color, expires });
   const seats = new Set();
-  async function connect(token, receive) {
-    const res = await open(token);
+  async function connect(token, receive, host = origin) {
+    const res = await open(token, host);
     assert.equal(res.status, 101);
     assert.equal(res.headers.get("Sec-WebSocket-Protocol"), "chess.v1");
     const socket = res.webSocket;
@@ -71,7 +72,7 @@ export async function rooms() {
     assert.equal((await post(await ticket("w"))).status, 403);
     const messages = [];
     const ws = await connect(await ticket("w"), (s) => messages.push(s));
-    const black = await connect(await ticket("b"), () => {});
+    const black = await connect(await ticket("b"), () => {}, vercel);
     const state = await sign(secret, {
       kind: "update",
       game: "g",

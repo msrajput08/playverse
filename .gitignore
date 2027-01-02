@@ -6,3 +6,4 @@ public/engine/
 tests/load/node_modules
 
 .wrangler/
+.vercel/

@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import worker from "../dist/server/index.js";
 import { service } from "../worker/metrics.js";
 import { database } from "./db.js";
-import { origin } from "../src/catalog.js";
+import { origin, split, rewrite, dir } from "./web-host.mjs";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 // Keep the Worker asset root in sync with npm run build, even if an older
@@ -33,7 +33,7 @@ try {
       headers = await req.allHeaders();
     if (offline) return r.abort("internetdisconnected");
     if (u.origin === origin && u.pathname === "/sw.js") {
-      const script = readFileSync("dist/client/sw.js", "utf8");
+      const script = readFileSync(dir + "/sw.js", "utf8");
       return r.fulfill({
         contentType: "application/javascript",
         body:
@@ -52,7 +52,10 @@ try {
         contentType: "text/html",
         body: `<script>window.messages=[];onmessage=e=>messages.push(e.data)</script><iframe src="${origin}/embed/?mode=local&theme=fjord&parent=https%3A%2F%2Fexample.org" width="370" height="780"></iframe>`,
       });
-    if (u.origin === service && !u.pathname.endsWith(".svg")) {
+    if (
+      (u.origin === service && !u.pathname.endsWith(".svg")) ||
+      (split && u.origin === origin && u.pathname === "/api/events")
+    ) {
       if (owner && u.pathname.includes("admin"))
         Object.assign(headers, {
           "oai-authenticated-user-id": "id",
@@ -63,11 +66,26 @@ try {
         assert.equal(headers.referer, undefined);
         metrics.push(req.postDataJSON());
       }
-      const res = await worker.fetch(
-        new Request(u, { method: req.method(), headers, body: req.postData() }),
-        env,
-        { waitUntil: (p) => p },
-      );
+      const res =
+        split && u.origin === origin
+          ? await rewrite(
+              new Request(u, {
+                method: req.method(),
+                headers,
+                body: req.postData(),
+              }),
+              env,
+              worker,
+            )
+          : await worker.fetch(
+              new Request(u, {
+                method: req.method(),
+                headers,
+                body: req.postData(),
+              }),
+              env,
+              { waitUntil: (p) => p },
+            );
       return r.fulfill({
         status: res.status,
         headers: Object.fromEntries(res.headers),
@@ -75,9 +93,7 @@ try {
       });
     }
     const path =
-      "dist/client" +
-      u.pathname +
-      (u.pathname.endsWith("/") ? "index.html" : "");
+      dir + u.pathname + (u.pathname.endsWith("/") ? "index.html" : "");
     try {
       readFileSync(path);
       return r.fulfill({ path });

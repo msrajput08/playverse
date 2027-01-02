@@ -2,6 +2,79 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci",
-  "buildCommand": "npm run build:guest",
-  "outputDirectory": "dist/guest"
+  "buildCommand": "npm run build:vercel",
+  "outputDirectory": "dist/vercel",
+  "rewrites": [
+    {
+      "source": "/api/account",
+      "destination": "https://playverse.minty-12-shar.workers.dev/api/frontend/account"
+    },
+    {
+      "source": "/api/member",
+      "destination": "https://playverse.minty-12-shar.workers.dev/api/frontend/member"
+    },
+    {
+      "source": "/api/guest",
+      "destination": "https://playverse.minty-12-shar.workers.dev/api/frontend/guest"
+    },
+    {
+      "source": "/api/events",
+      "destination": "https://playverse.minty-12-shar.workers.dev/api/frontend/events"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/account/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'"
+        }
+      ]
+    },
+    {
+      "source": "/api/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/engine/fish.wasm",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/wasm"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    }
+  ]
 }

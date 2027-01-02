@@ -1,3 +1,4 @@
+import { origin, preview } from "./frontend";
 import { Dashboard, useFriends } from "./Dashboard";
 import { watchAccount, hasLogin } from "./ui";
 import { appendPgn } from "./motion";
@@ -14,7 +15,7 @@ import { AnalyticsChoice } from "./AnalyticsChoice";
 import { initMetrics } from "./metrics";
 import { track } from "./locale";
 import Race from "./Race";
-import { languages, guide, origin } from "./catalog";
+import { languages, guide } from "./catalog";
 import {
   lang,
   pageIndex,
@@ -93,7 +94,8 @@ import "@fontsource-variable/manrope";
 import "./style.css";
 import "./live.css";
 import "./dashboard.css";
-const guestBuild = standalone || (import.meta.env.MODE === "guest" && !remote);
+const guestBuild =
+  standalone || preview || (import.meta.env.MODE === "guest" && !remote);
 const legacyLogin = import.meta.env.PORTAL
   ? ""
   : (remote || guestBuild ? liveSite : "") +

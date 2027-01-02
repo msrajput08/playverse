@@ -8,6 +8,8 @@
     "build": "vite build --outDir dist/client && node tools/pages.mjs dist/client && node bundle.js",
     "test": "node --test tests/*.test.js",
     "db:generate": "drizzle-kit generate",
+    "build:vercel": "vite build --mode vercel --outDir dist/vercel && node tools/pages.mjs dist/vercel vercel",
+    "test:vercel": "npm run build && npm run build:vercel && node --test tests/vercel.test.js && node tests/account-browser.mjs --vercel && node tests/routes.mjs --vercel && node tests/delivery.mjs --vercel",
     "build:guest": "vite build --mode guest --outDir dist/guest && node tools/pages.mjs dist/guest",
     "test:browser": "npm run build && node tests/browser.mjs",
     "fair:review": "node tools/review.mjs",

@@ -1,7 +1,8 @@
+import { origin } from "./frontend";
 import { service } from "./hosts";
 import { view, portal, standalone } from "./surface";
 import { activity, allowed } from "./metrics";
-import { rows, origin, pathFor, codes, entry } from "./catalog.js";
+import { rows, pathFor, codes, entry } from "./catalog.js";
 export const { lang, index: pageIndex } = view;
 const translations = rows(`
 Player dashboard|Panel del jugador|खिलाड़ी डैशबोर्ड|Painel do jogador|Spielerprofil|Tableau de bord|Dasbor pemain|لوحة اللاعب

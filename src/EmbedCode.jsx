@@ -1,5 +1,5 @@
+import { origin } from "./frontend";
 import { useState } from "react";
-import { origin } from "./catalog";
 import { lang } from "./locale";
 import { themes, modes } from "./surface";
 export function EmbedCode() {

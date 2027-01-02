@@ -1,3 +1,4 @@
+import { onVercel } from "./frontend";
 import { standalone } from "./surface";
 import { t, liveSite, remote } from "./locale";
 import { useState, useEffect, useRef } from "react";
@@ -411,7 +412,7 @@ export async function api(op, params = {}, signal) {
     playerSession
       ? "/api/member"
       : guest
-        ? liveSite + "/api/guest"
+        ? (onVercel ? "" : liveSite) + "/api/guest"
         : "/api/play",
     {
       credentials: guest ? "omit" : "same-origin",

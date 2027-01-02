@@ -1,9 +1,10 @@
+import { split, dir, origin, rewrite } from "./web-host.mjs";
 import { chromium } from "playwright";
 import { database } from "./db.js";
 import worker from "../dist/server/index.js";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { codes, entry, slugs, origin } from "../src/catalog.js";
+import { codes, entry, slugs } from "../src/catalog.js";
 let dropAck = false,
   attempts = 0;
 const db = database(),
@@ -13,11 +14,11 @@ const browser = await chromium.launch({
   args: ["--disable-webgl"],
 });
 const sites = "https://playverse-arcade.corkynashi128.chatgpt.site";
-const sitemap = readFileSync("dist/client/sitemap.xml", "utf8");
+const sitemap = readFileSync(dir + "/sitemap.xml", "utf8");
 for (const lang of codes)
   for (const [i] of slugs.entries()) {
     const { path, name } = entry(lang, i);
-    const html = readFileSync("dist/client" + path + "index.html", "utf8");
+    const html = readFileSync(dir + path + "index.html", "utf8");
     assert.ok(sitemap.includes("<loc>" + origin + path + "</loc>"));
     assert.ok(
       html.includes('<link rel="canonical" href="' + origin + path + '">'),
@@ -42,18 +43,33 @@ async function tab(width) {
       three: false,
     });
   });
+  await p.routeWebSocket("**/*", (ws) => ws.close());
   await p.route("**/*", async (route) => {
     const req = route.request(),
       url = new URL(req.url());
-    if (url.origin === sites) {
-      const resp = await worker.fetch(
-        new Request(url, {
-          method: req.method(),
-          headers: await req.allHeaders(),
-          body: req.postData(),
-        }),
-        { DB: db },
-      );
+    if (
+      url.origin === sites ||
+      (split && url.origin === origin && url.pathname === "/api/guest")
+    ) {
+      const resp =
+        split && url.origin === origin
+          ? await rewrite(
+              new Request(url, {
+                method: req.method(),
+                headers: await req.allHeaders(),
+                body: req.postData(),
+              }),
+              { DB: db },
+              worker,
+            )
+          : await worker.fetch(
+              new Request(url, {
+                method: req.method(),
+                headers: await req.allHeaders(),
+                body: req.postData(),
+              }),
+              { DB: db },
+            );
       if (
         req.method() === "POST" &&
         req.postDataJSON()?.op === "move" &&
@@ -75,9 +91,7 @@ async function tab(width) {
     if (url.origin !== origin) return route.abort();
     return route.fulfill({
       path:
-        "dist/client" +
-        url.pathname +
-        (url.pathname.endsWith("/") ? "index.html" : ""),
+        dir + url.pathname + (url.pathname.endsWith("/") ? "index.html" : ""),
     });
   });
   return p;

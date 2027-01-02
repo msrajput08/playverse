@@ -1,4 +1,4 @@
-import { origin } from "./catalog";
+import { origin, onVercel } from "./frontend";
 import { service as liveSite } from "./hosts";
 const key = "playverse.analyticsConsent",
   last = "playverse.lastVisit";
@@ -42,7 +42,7 @@ const privateInvite =
   typeof location !== "undefined" && location.hash.startsWith("#invite=");
 function send(...events) {
   if (!allowed()) return;
-  fetch(liveSite + "/api/events", {
+  fetch((onVercel ? "" : liveSite) + "/api/events", {
     method: "POST",
     credentials: "omit",
     keepalive: true,

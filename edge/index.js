@@ -1,10 +1,11 @@
+import { frontendProxy } from "./frontend.js";
 import { proxy } from "./accounts.js";
 // Public asset host and hibernating, read-only match fanout. This Worker
 // never has a D1 binding, an identity gateway or the authority's private key.
 import { increment, isPage, readTotals } from "./traffic.js";
 export { PageTotals } from "./traffic.js";
 import { origin } from "../src/catalog.js";
-import { service } from "../src/hosts.js";
+import { service, vercel } from "../src/hosts.js";
 const publicKey = {
   key_ops: ["verify"],
   ext: true,
@@ -52,6 +53,7 @@ async function verify(raw, kind, env) {
 export default {
   async fetch(req, env, ctx) {
     const path = new URL(req.url).pathname;
+    if (path.startsWith("/api/frontend/")) return frontendProxy(req, env);
     if (path === "/api/account" || path === "/api/member")
       return proxy(req, env);
     if (path === "/account/" || path === "/account/index.html") {
@@ -90,7 +92,7 @@ export default {
       req.method === "GET" &&
       req.headers.get("Upgrade")?.toLowerCase() === "websocket"
     ) {
-      if (![origin, service].includes(req.headers.get("Origin")))
+      if (![origin, service, vercel].includes(req.headers.get("Origin")))
         return denied();
       const [protocol, ticket] = (
         req.headers.get("Sec-WebSocket-Protocol") || ""

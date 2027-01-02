@@ -1,4 +1,4 @@
-import { origin } from "./catalog";
+import { origin } from "./frontend";
 
 if (
   "serviceWorker" in navigator &&

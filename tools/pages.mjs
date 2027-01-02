@@ -1,10 +1,28 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { entry, slugs, codes, pathFor, origin, guide } from "../src/catalog.js";
+import {
+  entry,
+  slugs,
+  codes,
+  pathFor,
+  origin as cloudflare,
+  guide,
+} from "../src/catalog.js";
+import { vercel } from "../src/hosts.js";
+const origin = process.argv[3] === "vercel" ? vercel : cloudflare;
 const dir = process.argv[2] || "dist/client";
-const template = readFileSync(dir + "/index.html", "utf8").replace(
-  "</head>",
-  '<meta name="theme-color" content="#101513"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"></head>',
-);
+if (origin === vercel) {
+  const robots = dir + "/robots.txt";
+  writeFileSync(
+    robots,
+    readFileSync(robots, "utf8").replaceAll(cloudflare, origin),
+  );
+}
+const template = readFileSync(dir + "/index.html", "utf8")
+  .replaceAll(cloudflare, origin)
+  .replace(
+    "</head>",
+    '<meta name="theme-color" content="#101513"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"></head>',
+  );
 const urls = [];
 for (const lang of codes)
   for (const [i, slug] of slugs.entries()) {

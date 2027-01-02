@@ -44,7 +44,7 @@ Stockfish.js lite single-threaded 17.1 is distributed under GPLv3. The build cop
 
 ## Public board and static guest preview
 
-[Open Playverse Chess](https://playverse.minty-12-shar.workers.dev/). The optional Vercel guest build uses the repository root and `npm run build:guest`. It serves computer games, puzzles and pass-and-play locally. The Online button opens the hosted site for matchmaking, account services and rankings. The two origins have separate local storage.
+[Open Playverse Chess](https://playverse.minty-12-shar.workers.dev/). Vercel uses the repository root and `npm run build:vercel` to serve `dist/vercel`. The public Worker still serves its own full frontend and the shared API and WebSocket relay. The guest-only bundle remains available with `npm run build:guest`. See [deployment notes](docs/operations.md#vercel-frontend) for origin and session requirements.
 
 For the offline desktop and mobile browser suite run `npx playwright install chromium` and `npm run test:browser`. Alternatively set CHROME_PATH to an existing Chromium binary. No real matches or accounts are used.
 

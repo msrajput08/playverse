@@ -1,8 +1,9 @@
+import { split, dir, origin, rewrite } from "./web-host.mjs";
 import { chromium } from "playwright";
 import { database } from "./db.js";
 import worker from "../dist/server/index.js";
 import assert from "node:assert/strict";
-import { origin } from "../src/catalog.js";
+
 import { service } from "../src/hosts.js";
 import { proxy } from "../edge/accounts.js";
 const env = { DB: database(), PLAYER_KEY: crypto.randomUUID() };
@@ -36,10 +37,7 @@ async function tab(width, ctx) {
     if (![origin, service].includes(u.origin)) return r.abort();
     if (!u.pathname.startsWith("/api/"))
       return r.fulfill({
-        path:
-          "dist/client" +
-          u.pathname +
-          (u.pathname.endsWith("/") ? "index.html" : ""),
+        path: dir + u.pathname + (u.pathname.endsWith("/") ? "index.html" : ""),
       });
     const request = new Request(u, {
       method: req.method(),
@@ -47,11 +45,13 @@ async function tab(width, ctx) {
       body: req.postData(),
     });
     const res =
-      u.origin === service
-        ? await worker.fetch(request, env)
-        : await proxy(request, env, async (url, options) =>
-            worker.fetch(new Request(url, options), env),
-          );
+      split && u.origin === origin
+        ? await rewrite(request, env, worker)
+        : u.origin === service
+          ? await worker.fetch(request, env)
+          : await proxy(request, env, async (url, options) =>
+              worker.fetch(new Request(url, options), env),
+            );
     const headers = Object.fromEntries(res.headers);
     if (headers["set-cookie"])
       headers["set-cookie"] = res.headers.getSetCookie().join("\n");

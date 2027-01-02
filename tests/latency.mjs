@@ -5,7 +5,7 @@ import { database } from "./db.js";
 import worker from "../dist/server/index.js";
 
 import assert from "node:assert/strict";
-import { origin } from "../src/catalog.js";
+import { origin, split, rewrite, dir } from "./web-host.mjs";
 const rooms = process.env.PV_ROOMS
   ? await (await import("./load/rooms.mjs")).rooms()
   : null;
@@ -36,23 +36,36 @@ async function tab(width) {
   let ticket;
   if (rooms)
     await p.routeWebSocket("**/api/room", async (socket) => {
-      const peer = await rooms.connect(ticket, (s) => socket.send(s));
+      const peer = await rooms.connect(ticket, (s) => socket.send(s), origin);
       socket.onMessage((data) => peer.send(data));
       socket.onClose(() => peer.close(1000));
     });
   await p.route("**/*", async (route) => {
     const req = route.request(),
       url = new URL(req.url());
-    if (url.origin === sites) {
+    if (
+      url.origin === sites ||
+      (split && url.origin === origin && url.pathname === "/api/guest")
+    ) {
       if (req.postDataJSON()?.op === "poll") count++;
-      const resp = await worker.fetch(
-        new Request(url, {
-          method: req.method(),
-          headers: await req.allHeaders(),
-          body: req.postData(),
-        }),
-        { DB: db, PLAYVERSE_ROOM_SIGNING_KEY: rooms?.secret },
-      );
+      const resp = split
+        ? await rewrite(
+            new Request(url, {
+              method: req.method(),
+              headers: await req.allHeaders(),
+              body: req.postData(),
+            }),
+            { DB: db, PLAYVERSE_ROOM_SIGNING_KEY: rooms?.secret },
+            worker,
+          )
+        : await worker.fetch(
+            new Request(url, {
+              method: req.method(),
+              headers: await req.allHeaders(),
+              body: req.postData(),
+            }),
+            { DB: db, PLAYVERSE_ROOM_SIGNING_KEY: rooms?.secret },
+          );
       if (rooms && req.postDataJSON()?.op === "room")
         ticket = (await resp.clone().json()).ticket;
       return route.fulfill({
@@ -64,9 +77,7 @@ async function tab(width) {
     if (url.origin !== origin) return route.abort();
     return route.fulfill({
       path:
-        "dist/client" +
-        url.pathname +
-        (url.pathname.endsWith("/") ? "index.html" : ""),
+        dir + url.pathname + (url.pathname.endsWith("/") ? "index.html" : ""),
     });
   });
   return p;

@@ -1,12 +1,13 @@
 import { origin } from "./catalog";
-import { service } from "./hosts";
+import { service, vercel } from "./hosts";
 import { api } from "./ui";
 
 // HTTPS commits remain server-authoritative. Only a signed post-commit
 // packet can be forwarded on the socket. No move is retried here.
 export function openRoom(game, status, receive) {
   if (import.meta.env.PORTAL) return;
-  if (![origin, service].includes(location.origin) || !window.WebSocket) return;
+  if (![origin, service, vercel].includes(location.origin) || !window.WebSocket)
+    return;
   let socket,
     closed = false,
     retry = 0,
