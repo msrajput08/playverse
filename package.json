@@ -8,6 +8,7 @@
     "build": "vite build --outDir dist/client && node tools/pages.mjs dist/client && node bundle.js",
     "test": "node --test tests/*.test.js",
     "db:generate": "drizzle-kit generate",
+    "build:pages": "vite build --mode guest --outDir dist/pages && node tools/pages.mjs dist/pages --pages",
     "build:guest": "vite build --mode guest --outDir dist/guest && node tools/pages.mjs dist/guest",
     "test:browser": "npm run build && node tests/browser.mjs",
     "fair:review": "node tools/review.mjs",

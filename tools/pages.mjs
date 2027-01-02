@@ -1,14 +1,57 @@
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { entry, slugs, codes, pathFor, origin, guide } from "../src/catalog.js";
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  existsSync,
+  copyFileSync,
+  rmSync,
+} from "node:fs";
+import {
+  entry,
+  slugs,
+  codes,
+  pathFor,
+  guide,
+  origin as gameOrigin,
+} from "../src/catalog.js";
+import { informationPages } from "./information.mjs";
+import { publishing } from "./publisher.mjs";
 const dir = process.argv[2] || "dist/client";
+const pagesBuild = process.argv.includes("--pages");
+const managed = existsSync(".openai/hosting.json");
+const {
+  base: origin,
+  meta,
+  seller,
+} = publishing({
+  pages: pagesBuild,
+  managed,
+  guest: dir === "dist/guest",
+});
 const template = readFileSync(dir + "/index.html", "utf8").replace(
   "</head>",
   '<meta name="theme-color" content="#101513"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"></head>',
 );
 const urls = [];
+const redirects = [];
+const robots = readFileSync("public/robots.txt", "utf8").replace(
+  /^Sitemap: .*$/m,
+  "Sitemap: " + origin + "/sitemap.xml",
+);
+writeFileSync(dir + "/robots.txt", robots);
+if (seller) writeFileSync(dir + "/ads.txt", seller);
+else rmSync(dir + "/ads.txt", { force: true });
+
 for (const lang of codes)
   for (const [i, slug] of slugs.entries()) {
     const { name, description, path } = entry(lang, i);
+    if (
+      pagesBuild &&
+      ["play-chess-online", "chess-with-friends"].includes(slug)
+    ) {
+      redirects.push(path + " " + gameOrigin + path + " 302");
+      continue;
+    }
     const title = name + " · Playverse Chess";
     const url = origin + path;
     urls.push(url);
@@ -63,7 +106,7 @@ for (const lang of codes)
       )
       .replace(
         "</head>",
-        `<title>${title}</title>
+        `<title>${title}</title>${path === "/" ? meta : ""}
  <meta name="description" content="${description}">
  <link rel="canonical" href="${url}">
  ${tags}
@@ -78,16 +121,37 @@ for (const lang of codes)
     mkdirSync(dir + path, { recursive: true });
     writeFileSync(dir + path + "index.html", html);
   }
+const gamePaths = urls.map((url) => new URL(url).pathname);
+copyFileSync("tools/reading.css", dir + "/reading.css");
+for (const { path, html } of informationPages(origin)) {
+  mkdirSync(dir + path, { recursive: true });
+  writeFileSync(dir + path + "index.html", html);
+  urls.push(origin + path);
+}
+if (pagesBuild) {
+  // Pages serves local games. Accounts and rooms stay on their trusted hosts.
+  writeFileSync(dir + "/_redirects", redirects.join("\n") + "\n");
+  rmSync(dir + "/account", { recursive: true, force: true });
+  writeFileSync(
+    dir + "/404.html",
+    '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Page unavailable</title><h1>Page unavailable</h1><a href="/">Playverse Chess</a></html>',
+  );
+}
 const sitemap =
   '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
   urls.map((url) => "  <url><loc>" + url + "</loc></url>").join("\n") +
   "\n</urlset>\n";
 writeFileSync(dir + "/sitemap.xml", sitemap);
-console.log("Generated", urls.length, "localized game pages");
+console.log(
+  "Generated",
+  gamePaths.length,
+  "game pages and",
+  urls.length - gamePaths.length,
+  "reading pages",
+);
 
-import { existsSync } from "node:fs";
 import { service } from "../worker/metrics.js";
-if (!existsSync(".openai/hosting.json")) {
+if (!managed && !pagesBuild) {
   const admin = dir + "/admin/analytics";
   mkdirSync(admin, { recursive: true });
   writeFileSync(
@@ -112,7 +176,7 @@ writeFileSync(
     )
     .replace("</head>", '<meta name="robots" content="noindex"></head>'),
 );
-if (!existsSync(".openai/hosting.json")) {
+if (!managed && !pagesBuild) {
   const files = [
     "/",
     "/daily.webp",
@@ -124,7 +188,7 @@ if (!existsSync(".openai/hosting.json")) {
     "/engine/fish.wasm",
     ...readdirSync(dir + "/assets").map((n) => "/assets/" + n),
   ];
-  const pages = urls.map((u) => new URL(u).pathname);
+  const pages = gamePaths;
   const worker = readFileSync("tools/sw.js", "utf8");
   const hash = createHash("sha256")
     .update(worker)

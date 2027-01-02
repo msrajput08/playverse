@@ -204,3 +204,11 @@ code {
 [dir="rtl"] .back svg {
   transform: scaleX(-1);
 }
+.account-links {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  text-decoration: underline;
+}

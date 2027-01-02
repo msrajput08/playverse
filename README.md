@@ -65,3 +65,7 @@ The public Cloudflare asset host and room relay and managed game Worker have dis
 
 - A local move appears immediately. The live status confirms it after server validation. If the reply is lost, a fresh game snapshot confirms the exact move at that ply before the preview clears. The client never resubmits it automatically. The active clock displays tenths below ten seconds.
 - New 3D boards default to 26° tilt. Appearance keeps your chosen angle and animation preference. Dragging skips the travel animation for the dropped piece. Castling moves the rook too. Reduced motion is respected in both board views. Dismiss the result with **View board** to inspect the position.
+
+## Website publishing
+
+See [AdSense preparation and the optional Cloudflare Pages build](docs/adsense.md) for the public pages, verification settings and release checks.

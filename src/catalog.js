@@ -1,3 +1,4 @@
+import { siteLinks } from "./siteLinks.js";
 // Each line contains one translation per language in this order.
 export const languages = {
   en: "English",
@@ -92,5 +93,6 @@ export function guide(lang, i, link=pathFor, standalone=false) {
      return `<a href="${link(lang,n)}">${e.name}</a>`;
    })
    .join("")}</div></section>
- <div class="locales">${codes.map((code) => `<a lang="${code}" hreflang="${code}" href="${link(code, i)}" ${code === lang ? 'aria-current="page"' : ""}>${languages[code]}</a>`).join("")}</div>`;
+ <div class="locales">${codes.map((code) => `<a lang="${code}" hreflang="${code}" href="${link(code, i)}" ${code === lang ? 'aria-current="page"' : ""}>${languages[code]}</a>`).join("")}</div>
+ ${standalone ? "" : siteLinks()}`;
 }

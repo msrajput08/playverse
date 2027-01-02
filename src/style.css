@@ -2019,3 +2019,25 @@ nav button {
     to {transform:scale(.74);opacity:0}
   }
 }
+
+.site-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px 20px;
+  width: min(94%, 1040px);
+  margin: 0 auto 20px;
+  border-block: 1px solid var(--line);
+}
+.site-links a,
+#analytics-consent a {
+  color: #e7c185;
+  text-underline-offset: 4px;
+}
+.site-links a {
+  font: 500 15px/1.4 var(--face);
+  padding-block: 12px;
+}
+.site-links a:hover,
+#analytics-consent a { text-decoration: underline; }
