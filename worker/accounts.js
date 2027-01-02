@@ -40,7 +40,7 @@ async function derive(proof, salt) {
     256,
   );
 }
-async function throttle(db, bucket, now, max) {
+export async function throttle(db, bucket, now, max) {
   const entry = await statement(
     db,
     `INSERT INTO login_attempts (bucket,count,expires) VALUES (?,1,?)
@@ -65,14 +65,14 @@ export async function playerAccess(req, env, play, now = Date.now()) {
   const session = /^[a-f0-9]{64}$/.test(token) ? await digest(token) : null;
   const query = (sql, ...args) => statement(db, sql, ...args);
   if (new URL(req.url).pathname === "/api/member") {
-    if (!session) return reject(401);
+    if (!session) return reply({ expired: true }, 401);
     const row = await query(
       `SELECT s.player FROM player_sessions s JOIN player_logins l
       ON l.player=s.player AND l.generation=s.generation WHERE s.digest=? AND s.expires>?`,
       session,
       now,
     ).first();
-    if (!row) return reject(401);
+    if (!row) return reply({ expired: true }, 401);
     // Explicitly discard all incoming identity headers, cookies and body claims.
     return play(
       new Request(req.url, {

@@ -19,6 +19,9 @@ export const players = sqliteTable(
     blitzGames: integer().notNull().default(0),
     bulletGames: integer().notNull().default(0),
     queue: text(),
+    inviteRef: text(),
+    cacheKey: text(),
+    username: text().unique(),
     ping: integer().notNull().default(0),
     active: text(),
   },
@@ -133,4 +136,20 @@ export const loginAttempts = sqliteTable(
     expires: integer().notNull(),
   },
   (t) => [index("attempt_expiry").on(t.expires)],
+);
+
+export const friendships = sqliteTable(
+  "friendships",
+  {
+    pair: text().primaryKey(),
+    ref: text().notNull().unique(),
+    sender: text().notNull(),
+    recipient: text().notNull(),
+    state: text().notNull(),
+    updated: integer().notNull(),
+  },
+  (t) => [
+    index("friends_in").on(t.recipient, t.state),
+    index("friends_out").on(t.sender, t.state),
+  ],
 );

@@ -1,3 +1,4 @@
+import { friends } from "./friends.js";
 import { playerAccess } from "./accounts.js";
 import { sign, publish } from "./push.js";
 import { replies } from "../src/chatState.js";
@@ -247,10 +248,13 @@ export async function handle(request, db, now = Date.now(), runtime) {
   const profile = () => ({
     member: !!member,
     alias: me.alias,
+    cacheKey: me.cacheKey || me.alias,
     progress: JSON.parse(me.progress),
     ratings: Object.fromEntries(Object.keys(pools).map((k) => [k, me[k]])),
   });
   if (data.op === "profile") return reply({ ...profile(), active: me.active });
+  if (["rename", "friends", "addFriend", "friendAction"].includes(data.op))
+    return friends(db, stmt, me, data, now, reply, fail);
   if (data.op === "history") {
     const matches = await stmt(
       "SELECT id,mode,result,reason,delta,updated,white=? as light FROM matches WHERE (white=? OR black=?) AND result IS NOT NULL ORDER BY updated DESC LIMIT 25",
@@ -264,12 +268,22 @@ export async function handle(request, db, now = Date.now(), runtime) {
   // and the two seats are bound atomically. A private room never awards Elo.
   if (!me.active && data.op === "invite") {
     const ticket = mode + ":private:" + crypto.randomUUID();
-    await stmt(
-      "UPDATE players SET queue=?,ping=? WHERE id=? AND active IS NULL",
+    const ref = data.friend;
+    if (ref !== undefined && (!member || typeof ref !== "string" || !ref))
+      return fail("Invalid friend.", 403);
+    const result = await stmt(
+      `UPDATE players SET queue=?,ping=?,inviteRef=? WHERE id=? AND active IS NULL
+       AND (? IS NULL OR EXISTS (SELECT 1 FROM friendships WHERE ref=? AND state='accepted'
+         AND ? IN (sender,recipient))) RETURNING id`,
       ticket,
       now,
+      ref ?? null,
       uid,
-    ).run();
+      ref ?? null,
+      ref ?? null,
+      uid,
+    ).first();
+    if (!result) return fail("Friend unavailable.", 409);
     me = await player();
   }
   if (!me.active && data.op === "claim") {
@@ -289,7 +303,9 @@ export async function handle(request, db, now = Date.now(), runtime) {
         `INSERT INTO matches(id,white,black,mode,rated,fen,moves,positions,started,updated,wc,bc,version)
       SELECT ?,${white ? "a.id,b.id" : "b.id,a.id"},?,0,?,'[]',?,?,?,?,?,0
       FROM players a JOIN players b ON a.id!=b.id
-      WHERE a.id=? AND a.active IS NULL AND b.active IS NULL AND b.queue=? AND b.ping>? LIMIT 1`,
+      WHERE a.id=? AND a.active IS NULL AND b.active IS NULL AND b.queue=? AND b.ping>?
+      AND (b.inviteRef IS NULL OR EXISTS (SELECT 1 FROM friendships f WHERE f.ref=b.inviteRef
+        AND f.state='accepted' AND a.id IN (f.sender,f.recipient) AND b.id IN (f.sender,f.recipient))) LIMIT 1`,
         gid,
         clock,
         fen,
@@ -303,7 +319,7 @@ export async function handle(request, db, now = Date.now(), runtime) {
         now - 45000,
       ),
       stmt(
-        "UPDATE players SET active=?,queue=NULL WHERE id IN (SELECT white FROM matches WHERE id=? UNION SELECT black FROM matches WHERE id=?)",
+        "UPDATE players SET active=?,queue=NULL,inviteRef=NULL WHERE id IN (SELECT white FROM matches WHERE id=? UNION SELECT black FROM matches WHERE id=?)",
         gid,
         gid,
         gid,
@@ -319,7 +335,10 @@ export async function handle(request, db, now = Date.now(), runtime) {
       );
   }
   if (data.op === "cancel") {
-    await stmt("UPDATE players SET queue=NULL WHERE id=?", uid).run();
+    await stmt(
+      "UPDATE players SET queue=NULL,inviteRef=NULL WHERE id=?",
+      uid,
+    ).run();
     me = await player();
   }
   if (!me.active && ["join", "poll"].includes(data.op) && !data.game) {
@@ -327,7 +346,7 @@ export async function handle(request, db, now = Date.now(), runtime) {
       if (data.rated && !member)
         return fail("Sign in to play rated games.", 403);
       await stmt(
-        "UPDATE players SET queue=?,ping=? WHERE id=? AND active IS NULL",
+        "UPDATE players SET queue=?,ping=?,inviteRef=NULL WHERE id=? AND active IS NULL",
         mode + (data.rated ? ":rated" : ":open"),
         now,
         uid,
@@ -372,7 +391,7 @@ export async function handle(request, db, now = Date.now(), runtime) {
           now - 10000,
         ),
         stmt(
-          "UPDATE players SET active=?,queue=NULL WHERE id IN (SELECT white FROM matches WHERE id=? UNION SELECT black FROM matches WHERE id=?)",
+          "UPDATE players SET active=?,queue=NULL,inviteRef=NULL WHERE id IN (SELECT white FROM matches WHERE id=? UNION SELECT black FROM matches WHERE id=?)",
           gid,
           gid,
           gid,

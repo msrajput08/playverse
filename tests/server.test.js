@@ -99,6 +99,8 @@ test("guest pairing and rated restriction", async () => {
   await first("profile");
   await second("profile");
   assert.ok((await first("join", { rated: true })).error);
+  for (const op of ["friends", "rename", "addFriend", "friendAction"])
+    assert.ok((await first(op, { name: "Hidden", member: true })).error);
   await first("join");
   let m = await second("join");
   assert.ok(m.id);
@@ -353,4 +355,75 @@ test("only the recipient can decline, clocks continue and repeated offers requir
   assert.equal(move.declined, false);
   await send(b, "offer", { game, version: 3 });
   assert.equal((await send(w, "accept", { game, version: 4 })).result, "draw");
+});
+test("aliases are unique without case and keep progress, identity and prior friends", async () => {
+  const { send } = setup();
+  const a = await send("a", "profile"),
+    b = await send("b", "profile");
+  await send("a", "save", { wins: 5, level: 7, solved: 4 });
+  await send("a", "rename", { name: "White_Knight" });
+  await send("b", "rename", { name: "WHITE_knight" }, 409);
+  for (const name of [
+    "xx",
+    "test@example.com",
+    "admin",
+    "Some/Name",
+    "Knight-11111111",
+  ])
+    await send("b", "rename", { name }, 400);
+  await send("a", "addFriend", { name: b.alias });
+  await send("b", "rename", { name: "BlueRook" });
+  const [entry] = await send("a", "friends");
+  assert.equal(entry.alias, "BlueRook");
+  assert.equal(entry.status, "outgoing");
+  const p = await send("a", "profile");
+  assert.equal(p.cacheKey, a.alias);
+  assert.equal(p.progress.level, 7);
+  assert.equal(p.alias, "White_Knight");
+});
+test("mutual consent, blocking, cooldown and private friend challenges", async () => {
+  const { send, tick } = setup();
+  for (const id of ["a", "b", "c"]) {
+    await send(id, "profile");
+    await send(id, "rename", { name: "Rook_" + id });
+  }
+  await send("a", "addFriend", { name: "rook_A" }, 409);
+  await send("a", "addFriend", { name: "rook_b" });
+  await send("b", "addFriend", { name: "Rook_A" }, 409);
+  const [{ ref, status }] = await send("b", "friends");
+  assert.equal(status, "incoming");
+  const act = (id, action, code = 200) =>
+    send(id, "friendAction", { ref, action }, code);
+  await act("a", "accept", 409);
+  await act("c", "accept", 409);
+  await send("a", "invite", { friend: ref }, 409);
+  await act("b", "accept");
+  await send("c", "invite", { friend: ref }, 409);
+  const { invite } = await send("a", "invite", { friend: ref });
+  assert.deepEqual(await send("b", "friends"), [
+    { ref, alias: "Rook_a", status: "accepted", invite },
+  ]);
+  assert.deepEqual(await send("c", "friends"), []);
+  await send("c", "claim", { invite }, 409);
+  await act("b", "block");
+  await send("b", "claim", { invite }, 409);
+  assert.deepEqual(await send("a", "friends"), []);
+  await act("a", "unblock", 409);
+  await send("a", "addFriend", { name: "Rook_b" }, 409);
+  await act("b", "unblock");
+  await send("a", "addFriend", { name: "Rook_b" });
+  const [next] = await send("b", "friends");
+  await send("b", "friendAction", { ref: next.ref, action: "accept" });
+  await send("b", "claim", { invite }, 409);
+  const fresh = await send("a", "invite", { friend: next.ref, mode: "blitz" });
+  const game = await send("b", "claim", { invite: fresh.invite });
+  assert.equal(game.mode, "blitz");
+  assert.equal(game.id, (await send("a", "poll")).id);
+  await send("b", "friendAction", { ref: next.ref, action: "remove" });
+  await send("a", "addFriend", { name: "Rook_b" }, 409);
+  tick(86401000);
+  await send("b", "addFriend", { name: "Rook_a" });
+  const [third] = await send("a", "friends");
+  await send("a", "friendAction", { ref: third.ref, action: "decline" });
+  assert.deepEqual(await send("b", "friends"), []);
 });

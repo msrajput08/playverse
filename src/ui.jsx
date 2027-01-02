@@ -357,14 +357,42 @@ function marker() {
   }
 }
 const playerSession = remote && marker();
+export const hasLogin = !!playerSession;
+function prefersPreviousAccount() {
+  if (!remote || playerSession || window.top !== window) return false;
+  try {
+    return Number(localStorage.getItem("pv2-legacy")) > Date.now();
+  } catch {
+    return false;
+  }
+}
 export function watchAccount() {
   if (!remote) return;
-  const check = () => {
-    if (!document.hidden && marker() !== playerSession) location.reload();
+  if (new URLSearchParams(location.search).get("signedOut") === "1") {
+    try {
+      localStorage.removeItem("pv2-legacy");
+    } catch {}
+    history.replaceState(null, "", location.pathname + location.hash);
+  }
+  const check = (event) => {
+    if (
+      event?.type === "storage" &&
+      !["pv2-auth", "pv2-legacy"].includes(event.key)
+    )
+      return;
+    if (document.hidden) return;
+    if (prefersPreviousAccount()) {
+      location.replace(liveSite + location.pathname + location.hash);
+    } else if (marker() !== playerSession) location.reload();
   };
+  check();
+  window.addEventListener("focus", check);
+  window.addEventListener("storage", check);
   window.addEventListener("pageshow", check);
   document.addEventListener("visibilitychange", check);
   return () => {
+    window.removeEventListener("focus", check);
+    window.removeEventListener("storage", check);
     window.removeEventListener("pageshow", check);
     document.removeEventListener("visibilitychange", check);
   };
@@ -374,6 +402,10 @@ try {
   if (!standalone) seat = localStorage.getItem("pv2-seat") || "";
 } catch {}
 export async function api(op, params = {}, signal) {
+  if (remote && marker() !== playerSession) {
+    if (!document.hidden) location.reload();
+    throw Error("Account changed.");
+  }
   const guest = remote && !playerSession;
   const res = await fetch(
     playerSession
@@ -398,6 +430,16 @@ export async function api(op, params = {}, signal) {
     },
   );
   if (playerSession && res.status === 401) {
+    const body = await res.json().catch(() => null);
+    // Invalidate only the matching public marker. A late 401 must never
+    // overwrite the HttpOnly cookie issued by another tab.
+    if (body?.expired && marker() === playerSession) {
+      document.cookie =
+        "__Host-pv-change=; Secure; SameSite=Lax; Path=/; Max-Age=0";
+      try {
+        localStorage.setItem("pv2-auth", crypto.randomUUID());
+      } catch {}
+    }
     if (!document.hidden && marker() !== playerSession) location.reload();
     throw Error("Sign in again to reconnect.");
   }

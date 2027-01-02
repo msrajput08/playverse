@@ -114,6 +114,7 @@ export default function Online({
   fork,
   refresh,
   select,
+  targetFriend,
   active,
   lock,
 }) {
@@ -132,6 +133,7 @@ export default function Online({
     [flip, F] = useState(false),
     [review, V] = useState(null);
   const [reported, Report] = useState(null);
+  const [opponent, choose] = useState(targetFriend);
   const [invite, I] = useState(null),
     [copied, Copy] = useState(false);
   const [incoming, Incoming] = useState(() =>
@@ -339,6 +341,7 @@ export default function Online({
         }
         return response.watching;
       }
+      if (op === "cancel" || response.id) choose(null);
       I(response.invite || null);
       if (op === "invite") {
         track("invite_created");
@@ -593,7 +596,11 @@ export default function Online({
           </h2>
           {waiting ? (
             <>
-              {invite ? (
+              {invite && opponent ? (
+                <p role="status">
+                  {t("Waiting for")} @{opponent.alias} · {groups[mode]}
+                </p>
+              ) : invite ? (
                 <>
                   <p>
                     {t("Share the link and keep this tab open.")} ·{" "}
@@ -659,6 +666,25 @@ export default function Online({
                   history.replaceState(null, "", "#online");
                 }}
               >
+                {t("Back to matchmaking")}
+              </button>
+            </>
+          ) : opponent ? (
+            <>
+              <Pools mode={mode} set={M} />
+              <p>
+                {t("Casual")} · @{opponent.alias}
+              </p>
+              <button
+                className="primary"
+                disabled={pending || !profile}
+                onClick={() =>
+                  send("invite", { friend: opponent.ref, rated: false })
+                }
+              >
+                {t("Challenge")} @{opponent.alias}
+              </button>
+              <button disabled={pending} onClick={() => choose(null)}>
                 {t("Back to matchmaking")}
               </button>
             </>

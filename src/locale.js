@@ -4,6 +4,37 @@ import { activity, allowed } from "./metrics";
 import { rows, origin, pathFor, codes, entry } from "./catalog.js";
 export const { lang, index: pageIndex } = view;
 const translations = rows(`
+Player dashboard|Panel del jugador|खिलाड़ी डैशबोर्ड|Painel do jogador|Spielerprofil|Tableau de bord|Dasbor pemain|لوحة اللاعب
+Set username|Elegir nombre|यूज़रनेम चुनें|Escolher nome|Namen wählen|Choisir un pseudo|Pilih nama|اختر اسمًا
+Username|Usuario|यूज़रनेम|Usuário|Benutzername|Pseudo|Nama pengguna|اسم المستخدم
+Edit|Editar|बदलें|Editar|Ändern|Modifier|Edit|تعديل
+Save|Guardar|सेव करें|Salvar|Speichern|Enregistrer|Simpan|حفظ
+Public name · Start with A–Z, use 3–20 letters, digits or _.|Nombre público · Empieza con A–Z, usa 3–20 letras, dígitos o _.|सार्वजनिक नाम · A–Z से शुरू करें, 3–20 अक्षर, अंक या _ इस्तेमाल करें।|Nome público · Comece com A–Z, use 3–20 letras, números ou _.|Öffentlicher Name · 3–20 Zeichen (A–Z, 0–9, _), zuerst ein Buchstabe.|Pseudo public · 3 à 20 caractères (A–Z, 0–9, _), une lettre au début.|Nama publik · Mulai dengan A–Z, gunakan 3–20 huruf, angka atau _.|اسم علني يبدأ بحرف لاتيني ويتكون من 3–20 حرفًا أو رقمًا أو _.
+Username taken.|Nombre en uso.|यह नाम लिया जा चुका है।|Nome em uso.|Name vergeben.|Pseudo déjà pris.|Nama sudah dipakai.|الاسم مستخدم.
+Choose another username.|Elige otro nombre.|दूसरा नाम चुनें।|Escolha outro nome.|Anderen Namen wählen.|Choisis un autre pseudo.|Pilih nama lain.|اختر اسمًا آخر.
+Overview|Resumen|सारांश|Resumo|Übersicht|Aperçu|Ringkasan|نظرة عامة
+Friends|Amigos|दोस्त|Amigos|Freunde|Amis|Teman|الأصدقاء
+History|Historial|इतिहास|Histórico|Verlauf|Historique|Riwayat|السجل
+Solved|Resueltos|हल किए|Resolvidos|Gelöst|Résolus|Terpecahkan|تم حلها
+Bot wins|Victorias vs IA|बॉट से जीत|Vitórias contra IA|Siege gegen KI|Victoires contre IA|Menang vs bot|فوز على الحاسوب
+Friend’s username|Usuario del amigo|दोस्त का यूज़रनेम|Nome do amigo|Name des Freundes|Pseudo de l’ami|Nama teman|اسم الصديق
+Add friend|Añadir|दोस्त जोड़ें|Adicionar|Hinzufügen|Ajouter|Tambah|إضافة صديق
+Refresh|Actualizar|रीफ़्रेश|Atualizar|Aktualisieren|Actualiser|Segarkan|تحديث
+Add friends by their exact username.|Añade amigos por su nombre de usuario exacto.|दोस्त जोड़ने के लिए पूरा यूज़रनेम लिखें।|Use o nome de usuário exato.|Gib den genauen Benutzernamen ein.|Entre le pseudo exact de ton ami.|Masukkan nama pengguna yang tepat.|أدخل اسم المستخدم الكامل لإضافة صديق.
+Requests|Solicitudes|अनुरोध|Solicitações|Anfragen|Demandes|Permintaan|الطلبات
+Sent|Enviadas|भेजे गए|Enviadas|Gesendet|Envoyées|Terkirim|المرسلة
+Blocked|Bloqueados|ब्लॉक किए|Bloqueados|Blockiert|Bloqués|Diblokir|المحظورون
+Request sent|Solicitud enviada|अनुरोध भेजा गया|Pedido enviado|Anfrage gesendet|Demande envoyée|Permintaan dikirim|تم إرسال الطلب
+Check the username or try later.|Verifica el usuario o inténtalo después.|यूज़रनेम जाँचें या बाद में कोशिश करें।|Confira o nome ou tente mais tarde.|Namen prüfen oder später versuchen.|Vérifie le pseudo ou réessaie plus tard.|Periksa nama atau coba lagi nanti.|تحقق من الاسم أو حاول لاحقًا.
+Try again later.|Inténtalo después.|बाद में कोशिश करें।|Tente mais tarde.|Später versuchen.|Réessaie plus tard.|Coba lagi nanti.|حاول لاحقًا.
+Request unavailable.|Solicitud no disponible.|अनुरोध उपलब्ध नहीं है।|Pedido indisponível.|Anfrage nicht verfügbar.|Demande indisponible.|Permintaan tidak tersedia.|الطلب غير متاح.
+Accept|Aceptar|स्वीकारें|Aceitar|Annehmen|Accepter|Terima|قبول
+Challenge|Retar|चुनौती दें|Desafiar|Fordern|Défier|Tantang|تحدَّ
+Waiting for|Esperando a|इंतज़ार है|Aguardando|Warte auf|En attente de|Menunggu|في انتظار
+Manage|Gestionar|प्रबंधित करें|Gerenciar|Verwalten|Gérer|Kelola|إدارة
+Remove friend|Eliminar amigo|दोस्त हटाएँ|Remover amigo|Freund entfernen|Retirer des amis|Hapus teman|إزالة صديق
+Block|Bloquear|ब्लॉक करें|Bloquear|Blockieren|Bloquer|Blokir|حظر
+Unblock|Desbloquear|अनब्लॉक करें|Desbloquear|Freigeben|Débloquer|Buka blokir|إلغاء الحظر
 Analytics settings|Ajustes de analítica|एनालिटिक्स सेटिंग्स|Configurações de análise|Analyse-Einstellungen|Paramètres des statistiques|Pengaturan analitik|إعدادات التحليلات
 Optional analytics|Analítica opcional|वैकल्पिक एनालिटिक्स|Análise opcional|Optionale Statistik|Statistiques facultatives|Analitik opsional|تحليلات اختيارية
 Count page views, referral sources, games, time played and return visits?|¿Contar páginas vistas, fuentes de tráfico, partidas, tiempo de juego y visitas recurrentes?|क्या हम पेज व्यू, ट्रैफ़िक स्रोत, खेल, खेलने का समय और दोबारा आने की गिनती करें?|Contar visualizações, origens de tráfego, partidas, tempo de jogo e retornos?|Seitenaufrufe, Quellen, Partien, Spielzeit und erneute Besuche zählen?|Compter les pages vues, les sources, les parties, le temps de jeu et les retours ?|Hitung tayangan halaman, sumber kunjungan, permainan, waktu bermain dan kunjungan kembali?|هل تسمح بإحصاء مشاهدات الصفحات ومصادر الزيارات والمباريات ووقت اللعب والزيارات المتكررة؟

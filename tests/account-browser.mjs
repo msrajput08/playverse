@@ -16,16 +16,20 @@ const email = "browser@example.invalid";
 const button = (p, name) =>
   p.getByRole("button", { name, exact: true }).click();
 const link = (p, name) => p.getByRole("link", { name, exact: true }).click();
-async function tab(width) {
-  const p = await browser.newPage({
-    viewport: { width, height: 740 },
-    serviceWorkers: "block",
-  });
+async function tab(width, ctx) {
+  const p = await (
+    ctx ||
+    (await browser.newContext({
+      viewport: { width, height: 740 },
+      serviceWorkers: "block",
+    }))
+  ).newPage();
   p.setDefaultTimeout(10000);
   p.on("pageerror", (e) => errors.push(e.message));
   await p.addInitScript(() =>
     localStorage.setItem("playverse.analyticsConsent", "decline"),
   );
+  await p.routeWebSocket("**/*", (socket) => socket.close());
   await p.route("**/*", async (r) => {
     const req = r.request(),
       u = new URL(req.url());
@@ -63,6 +67,9 @@ async function fill(p, pass, confirm = false) {
 try {
   const a = await tab(360),
     b = await tab(1280);
+  const other = await tab(360, a.context());
+  await other.goto(origin + "/");
+  await other.getByRole("button", { name: "Guest", exact: true }).waitFor();
   await a.goto(origin + "/");
   await button(a, "Guest");
   await link(a, "Create account");
@@ -72,18 +79,50 @@ try {
   assert.ok(code.length > 30);
   await link(a, "Continue to chess");
   await button(a, "Account");
-  await a.getByText(/Bullet 1200/).waitFor();
+  await a.locator(".pvRatings").getByText("1200").first().waitFor();
   assert.equal(
     await a.evaluate(() => document.cookie.includes("__Host-pv-session")),
     false,
   );
+  await other.bringToFront();
+  await other.getByRole("button", { name: "Account", exact: true }).waitFor();
+  const invite =
+    origin + "/chess-with-friends/#invite=rapid:private:" + crypto.randomUUID();
+  for (const outage of [false, true]) {
+    const c = await tab(360, a.context());
+    if (outage)
+      await c.route("**/api/member", (r) =>
+        JSON.parse(r.request().postData()).op === "seen"
+          ? r.fulfill({ status: 503, body: "{}" })
+          : r.fallback(),
+      );
+    await c.goto(invite);
+    if (outage) await c.locator(".warn").waitFor();
+    await c.getByText("Chess invitation").first().waitFor();
+    await c.getByRole("button", { name: "Account", exact: true }).waitFor();
+    assert.equal(c.url(), invite);
+    await c.close();
+  }
+  await a.bringToFront();
+  await button(a, "Set username");
+  await a.getByLabel("Username", { exact: true }).fill("GameRook");
+  await button(a, "Save");
+  await a.getByText("@GameRook", { exact: true }).waitFor();
+  await a.locator(".dialog").screenshot({ path: "/tmp/overview.png" });
+  await button(other, "Account");
+  await other.getByText("@GameRook", { exact: true }).waitFor();
+  await a.bringToFront();
   await link(a, "Sign out");
   await button(a, "Sign out");
   await button(a, "Guest");
+  await other.bringToFront();
+  await other.getByRole("button", { name: "Guest", exact: true }).waitFor();
+  await other.close();
   await link(a, "Sign in · Email");
   await fill(a, password);
   await button(a, "Sign in");
   await button(a, "Account");
+  await a.getByText("@GameRook", { exact: true }).waitFor();
   await b.goto(origin + "/play-chess-online/");
   await button(b, "Rated");
   await link(b, "Sign in · Rated");
@@ -105,6 +144,52 @@ try {
       lang,
     );
   }
+  const legacy = await tab(390);
+  await legacy.goto(origin + "/");
+  await legacy.evaluate(() =>
+    localStorage.setItem("pv2-legacy", String(Date.now() + 60000)),
+  );
+  await legacy.goto(invite);
+  await legacy.waitForURL(invite.replace(origin, service));
+  await legacy.close();
+  const friend = await tab(360);
+  await friend.goto(origin + "/account/?mode=register");
+  await fill(friend, password, true);
+  await friend.locator("[name=email]").fill("other@example.invalid");
+  await button(friend, "Create account");
+  await link(friend, "Continue to chess");
+  await button(friend, "Account");
+  await button(friend, "Set username");
+  await friend.getByLabel("Username", { exact: true }).fill("NightSky");
+  await button(friend, "Save");
+  await friend.getByText("@NightSky", { exact: true }).waitFor();
+  await button(friend, "Friends");
+  await friend.getByLabel("Friend’s username").fill("gamerook");
+  await button(friend, "Add friend");
+  await friend.getByText("Request sent").waitFor();
+  await b.goto(origin + "/#dashboard");
+  await b.getByRole("button", { name: /^Friends\b/ }).click();
+  await button(b, "Accept");
+  await b.getByRole("button", { name: "Challenge", exact: true }).waitFor();
+  await b.locator(".dialog").screenshot({ path: "/tmp/playerdesktop.png" });
+  await button(b, "Challenge");
+  await button(b, "Challenge @NightSky");
+  await b.getByText(/Waiting for @NightSky/).waitFor();
+  await button(friend, "Refresh");
+  await friend.getByRole("button", { name: /Join game/ }).waitFor();
+  await friend.locator(".dialog").screenshot({ path: "/tmp/friend.png" });
+  assert.ok(
+    await friend
+      .locator(".dialog")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  );
+  await friend.getByRole("button", { name: /Join game/ }).click();
+  await button(friend, "Join game");
+  for (const p of [b, friend])
+    await p.locator(".chat").waitFor({ state: "attached" });
+  console.log(
+    "Verified cross-tab auth, invite with history outage, dashboard, rename, friend request, acceptance and private game.",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Guest → register → progress → logout → login → desktop reset → rated page, revoked session and 8 languages passed",

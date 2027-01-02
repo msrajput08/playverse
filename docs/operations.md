@@ -68,3 +68,13 @@ Run npm test and npm run build, then node tests/account-browser.mjs with Playwri
 Chromium available. The browser test uses a disposable local database and intercepts
 all traffic. Run a Wrangler dry run to check the public bindings. A public-domain
 cutover also requires updating the origin allowlist and player links.
+
+## Player dashboard and sessions
+
+Apply additive migration 0005_player_dashboard after 0004 on the game service before shipping the public client. Existing aliases and accounts are preserved. Names use an ASCII letter first, then letters, digits or underscores, with 3–20 characters in total. The normalized name has a unique index. Local progress continues to use the initial alias. Player IDs, ratings, history and friend relationships are independent of renames.
+
+Only members may send requests, manage contacts and reserve friend challenges. Each pair has one relationship. The receiver can accept or decline. Either participant may remove a friend or block further friend requests and challenges. Blocking does not filter public matchmaking. Declined, cancelled and removed requests have a 24-hour cooldown. The service allows 15 add attempts and 6 rename attempts per player per ten minutes. Relationship references rotate when a new request starts. Claims recheck both participants and the accepted relationship in the match insertion statement.
+
+The account badge shows incoming requests and game challenges on sync. Opening the dashboard, returning to the tab and manual refresh update the list. Visible dashboards refresh every 12 seconds. No contact import, inbox delivery or push notifications are required.
+
+The email session marker is checked on focus, storage changes, page restoration and API calls. An expired session can only invalidate its corresponding marker. A history outage leaves a loaded player profile available. The existing-account link remembers that host preference for up to 14 days in this browser. Choosing email sign-in clears it. Credentials never move between the two browser origins. Old signed-in tabs may need a reload after release.

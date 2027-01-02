@@ -1,4 +1,5 @@
-import { watchAccount } from "./ui";
+import { Dashboard, useFriends } from "./Dashboard";
+import { watchAccount, hasLogin } from "./ui";
 import { appendPgn } from "./motion";
 import { EmbedCode } from "./EmbedCode";
 import {
@@ -91,6 +92,7 @@ import "@fontsource-variable/outfit";
 import "@fontsource-variable/manrope";
 import "./style.css";
 import "./live.css";
+import "./dashboard.css";
 const guestBuild = standalone || (import.meta.env.MODE === "guest" && !remote);
 const legacyLogin = import.meta.env.PORTAL
   ? ""
@@ -574,7 +576,17 @@ function Local({
     </>
   );
 }
-function Account({ profile, stats, login, replay, locked, localReplay }) {
+function Account({
+  profile,
+  stats,
+  login,
+  replay,
+  locked,
+  localReplay,
+  social,
+  rename,
+  play,
+}) {
   const [games, S] = useState(null),
     [failure, Fail] = useState(false);
   useEffect(() => {
@@ -583,57 +595,8 @@ function Account({ profile, stats, login, replay, locked, localReplay }) {
         .then(S)
         .catch(() => Fail(true));
   }, [profile]);
-  return (
+  const history = (
     <>
-      <p>
-        {profile?.member
-          ? "Progress syncs to your account."
-          : "Play freely as a guest. Sign in to sync future puzzle totals, ladder progress and computer wins, and enter rated games."}
-      </p>
-      <div className="facts">
-        {["Level", "Solved", "Bot wins"].map((v, i) => (
-          <span key={v}>
-            <b>{[stats.level, stats.solved, stats.wins][i]}</b>
-            {v}
-          </span>
-        ))}
-      </div>
-      {profile?.member && (
-        <p>
-          Bullet {profile.ratings.bullet} · Blitz {profile.ratings.blitz} ·
-          Rapid {profile.ratings.rapid}
-        </p>
-      )}
-      {locked ? (
-        <p>Finish the match or cancel matchmaking before changing accounts.</p>
-      ) : profile?.member ? (
-        <a
-          className="exit"
-          href={
-            remote
-              ? accountURL("logout")
-              : "/signout-with-chatgpt?return_to=" +
-                encodeURIComponent(local(0))
-          }
-          target="_top"
-        >
-          {t("Sign out")}
-        </a>
-      ) : (
-        <>
-          <a className="primary exit" target="_top" href={login}>
-            {t("Sign in")} · {t("Email")}
-          </a>
-          <a className="exit" target="_top" href={accountURL("register")}>
-            {t("Create account")}
-          </a>
-          {!remote && (
-            <a className="exit" target="_top" href={legacyLogin}>
-              {t("Existing account")}
-            </a>
-          )}
-        </>
-      )}
       <h4>{t("Finished on this device")}</h4>
       <Recents locked={locked} open={localReplay} />
       <h4>{t("Online history")}</h4>
@@ -667,6 +630,54 @@ function Account({ profile, stats, login, replay, locked, localReplay }) {
               : "No completed online matches yet."}
         </p>
       )}
+    </>
+  );
+  if (profile?.member)
+    return (
+      <Dashboard
+        {...{ profile, stats, locked, social, rename, play }}
+        logout={
+          remote
+            ? accountURL("logout")
+            : "/signout-with-chatgpt?return_to=" +
+              encodeURIComponent(local(0) + "?signedOut=1")
+        }
+      >
+        {history}
+      </Dashboard>
+    );
+  return (
+    <>
+      <p>
+        Play freely as a guest. Sign in to sync future puzzle totals, ladder
+        progress and computer wins, and enter rated games.
+      </p>
+      <div className="facts">
+        {["Level", "Solved", "Bot wins"].map((v, i) => (
+          <span key={v}>
+            <b>{[stats.level, stats.solved, stats.wins][i]}</b>
+            {t(v)}
+          </span>
+        ))}
+      </div>
+      {locked ? (
+        <p>Finish the match or cancel matchmaking before changing accounts.</p>
+      ) : (
+        <>
+          <a className="primary exit" target="_top" href={login}>
+            {t("Sign in")} · {t("Email")}
+          </a>
+          <a className="exit" target="_top" href={accountURL("register")}>
+            {t("Create account")}
+          </a>
+          {!remote && (
+            <a className="exit" target="_top" href={legacyLogin}>
+              {t("Existing account")}
+            </a>
+          )}
+        </>
+      )}
+      {history}
     </>
   );
 }
@@ -730,8 +741,28 @@ function App() {
     [select, Q] = useState(null),
     [rev, R] = useState(0),
     [warn, W] = useState("");
+  const [targetFriend, setTargetFriend] = useState(null);
+  const social = useFriends(profile?.member, modal === "account");
   const [seen, Seen] = useState(() => new Set(read("seen-guest", []))),
     [syncing, Syncing] = useState(!guestBuild);
+  useEffect(() => {
+    if (!profile?.member) return;
+    const refreshName = (e) => {
+      if (e.key !== "pv2-renamed") return;
+      api("profile")
+        .then((p) =>
+          P((old) =>
+            old?.member && old.cacheKey === p.cacheKey
+              ? { ...old, alias: p.alias }
+              : old,
+          ),
+        )
+        .catch(() => {});
+    };
+    window.addEventListener("storage", refreshName);
+    return () => window.removeEventListener("storage", refreshName);
+  }, [profile?.member]);
+  const checking = !profile && (syncing || hasLogin);
   useEffect(() => () => window.pvPlatform?.activity("stop"), [tab]);
   const [fallback, Fallback] = useState(false);
   useEffect(() => {
@@ -752,11 +783,13 @@ function App() {
         ? window.location.assign(liveSite + local(0) + "#rankings")
         : M("rank"),
     login = accountURL();
-  function go(target, id = null) {
+  function go(target, id = null, friend = null) {
     if (locked) return;
-    if ((guestBuild || (remote && warn && !profile)) && target === "online")
+    if (guestBuild && target === "online")
       return window.location.assign(liveSite + local(0) + "#online");
     M("");
+    setTargetFriend(friend);
+    if (friend || target.startsWith("invite=") || targetFriend) R((v) => v + 1);
     Q(id);
     history.replaceState(null, "", "#" + target);
     T(page());
@@ -764,25 +797,23 @@ function App() {
   async function refresh(auto = false) {
     try {
       const p = await api("profile");
-      const seenKey = "seen-" + (p.member ? p.alias : "guest");
-      const consumed = new Set(read(seenKey, []));
-      const outstanding = new Set(consumed);
-      if (p.member && auto) {
-        let cursor;
-        do {
-          const batch = await api("seen", { cursor });
-          batch.keys.forEach((k) => {
-            consumed.add(k);
-            outstanding.delete(k);
-          });
-          cursor = batch.next;
-        } while (cursor);
-        save(seenKey, [...consumed]);
-      }
-      if (auto) Seen(consumed);
       P(p);
       W("");
-      const local = read("stats-" + (p.member ? p.alias : "guest"), empty);
+      if (auto && location.hash === "#dashboard" && !p.active) {
+        M("account");
+        history.replaceState(null, "", "#play");
+      }
+      if (auto && p.active) {
+        R((v) => v + 1);
+        go("online");
+      }
+      const seenKey = "seen-" + (p.member ? p.cacheKey || p.alias : "guest");
+      const consumed = new Set(read(seenKey, []));
+      const outstanding = new Set(consumed);
+      const local = read(
+        "stats-" + (p.member ? p.cacheKey || p.alias : "guest"),
+        empty,
+      );
       const merged = Object.fromEntries(
         Object.keys(empty).map((k) => [
           k,
@@ -800,15 +831,27 @@ function App() {
             Number(y.missed) - Number(x.missed),
         )[0];
       if (daily) merged.daily = daily;
-      save("stats-" + (p.member ? p.alias : "guest"), merged);
+      save("stats-" + (p.member ? p.cacheKey || p.alias : "guest"), merged);
       S(merged);
+      // The authenticated seat and totals are usable even during a history outage.
+      if (auto) Seen(new Set(consumed));
+      if (p.member && auto) {
+        let cursor;
+        do {
+          const batch = await api("seen", { cursor });
+          batch.keys.forEach((k) => {
+            consumed.add(k);
+            outstanding.delete(k);
+          });
+          cursor = batch.next;
+        } while (cursor);
+        save(seenKey, [...consumed]);
+      }
+      if (auto) Seen(consumed);
+
       if (auto && location.hash === "#rankings" && !p.active) {
         M("rank");
         history.replaceState(null, "", "#play");
-      }
-      if (auto && p.active) {
-        R((v) => v + 1);
-        go("online");
       }
       if (
         p.member &&
@@ -834,14 +877,20 @@ function App() {
         history.replaceState(null, "", "#online");
         return;
       }
+      if (location.hash === "#dashboard") {
+        M("account");
+        history.replaceState(null, "", "#" + tab);
+        return;
+      }
       M("");
+      setTargetFriend(null);
       Q(null);
       R((v) => v + 1);
       T(page());
     };
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
-  }, [locked]);
+  }, [locked, tab]);
   useEffect(() => {
     if (!portal) {
       initMetrics();
@@ -855,6 +904,15 @@ function App() {
       );
       return;
     }
+    if (
+      !guestBuild &&
+      !remote &&
+      location.origin === liveSite &&
+      new URLSearchParams(location.search).get("signedOut") === "1"
+    ) {
+      location.replace(origin + local(0) + "?signedOut=1");
+      return;
+    }
     if (!guestBuild) refresh(true);
     else if (tab === "online")
       window.location.replace(
@@ -863,13 +921,19 @@ function App() {
   }, []);
   function progress(value, puzzle) {
     if (puzzle) {
-      const key = "seen-" + (profile?.member ? profile.alias : "guest");
+      const key =
+        "seen-" +
+        (profile?.member ? profile.cacheKey || profile.alias : "guest");
       const next = new Set([...read(key, []), ...seen, puzzle]);
       save(key, [...next]);
       Seen(next);
     }
     S(value);
-    save("stats-" + (profile?.member ? profile.alias : "guest"), value);
+    save(
+      "stats-" +
+        (profile?.member ? profile.cacheKey || profile.alias : "guest"),
+      value,
+    );
     if (profile?.member)
       api("save", { ...value, puzzle }).catch(() => W("Sync failed · Retry"));
   }
@@ -973,12 +1037,23 @@ function App() {
               <Palette />
             </button>
             <button
-              aria-label={profile?.member ? t("Account") : t("Guest")}
+              disabled={checking && !warn}
+              title={profile?.member ? t("Player dashboard") : undefined}
+              aria-label={
+                checking
+                  ? t("Reconnecting…")
+                  : profile?.member
+                    ? t("Account")
+                    : t("Guest")
+              }
               className="avatar"
-              onClick={() => M("account")}
+              onClick={() => (checking ? refresh(true) : M("account"))}
             >
               <UserRound />
-              {profile?.member ? t("Account") : t("Guest")}
+              {checking ? "…" : profile?.member ? t("Account") : t("Guest")}
+              {!!social.count && (
+                <span className="pvCount">{social.count}</span>
+              )}
               <ChevronDown />
             </button>
           </div>
@@ -1000,12 +1075,9 @@ function App() {
         ) : tab === "online" && !profile && remote && warn ? (
           <aside className="panel">
             <p>{warn}</p>
-            <a
-              className="primary exit"
-              href={liveSite + local(0) + (location.hash || "#online")}
-            >
-              {t("Play online")}
-            </a>
+            <button className="primary" onClick={() => refresh(true)}>
+              {t("Refresh")}
+            </button>
           </aside>
         ) : tab === "online" ? (
           <Online
@@ -1016,6 +1088,7 @@ function App() {
               rank,
               login: accountURL("login", true),
               select,
+              targetFriend,
               active: profile?.active,
               lock: K,
             }}
@@ -1064,7 +1137,11 @@ function App() {
         modal && (
           <Frame
             title={
-              modal === "rank" ? t("World rankings") : profile?.alias || "Guest"
+              modal === "rank"
+                ? t("World rankings")
+                : profile?.member
+                  ? t("Player dashboard")
+                  : profile?.alias || "Guest"
             }
             close={() => M("")}
           >
@@ -1092,7 +1169,13 @@ function App() {
               <Rankings profile={profile} />
             ) : (
               <Account
-                {...{ profile, stats, login, locked }}
+                {...{ profile, stats, login, locked, social }}
+                rename={(patch) => P((old) => ({ ...old, ...patch }))}
+                play={(row) =>
+                  row.invite
+                    ? go("invite=" + row.invite)
+                    : go("online", null, row)
+                }
                 localReplay={localReplay}
                 replay={(id) => go("online", id)}
               />

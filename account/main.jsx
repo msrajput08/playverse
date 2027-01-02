@@ -28,7 +28,8 @@ const returnURL = back + (rated ? "?rated=1#online" : location.hash);
 const legacy =
   service +
   "/signin-with-chatgpt?return_to=" +
-  encodeURIComponent(back + (rated ? "#online" : ""));
+  encodeURIComponent(back + (rated ? "#online" : "")) +
+  (location.hash.startsWith("#invite=") ? location.hash : "");
 const initial = ["register", "reset", "logout"].includes(query.get("mode"))
   ? query.get("mode")
   : "login";
@@ -119,6 +120,10 @@ function Account() {
                   ? "malformed"
                   : "network",
         );
+      try {
+        localStorage.removeItem("pv2-legacy");
+        localStorage.setItem("pv2-auth", crypto.randomUUID());
+      } catch {}
       if (!logout && !document.cookie.includes("__Host-pv-change="))
         fail("cookies");
       if (result.code) {
@@ -278,7 +283,21 @@ function Account() {
                 >
                   {t(login ? "Create account" : "Sign in")}
                 </button>
-                {login && <a href={legacy}>{t("old")}</a>}
+                {login && (
+                  <a
+                    href={legacy}
+                    onClick={() => {
+                      try {
+                        localStorage.setItem(
+                          "pv2-legacy",
+                          String(Date.now() + 14 * 86400000),
+                        );
+                      } catch {}
+                    }}
+                  >
+                    {t("old")}
+                  </a>
+                )}
               </div>
             )}
           </>

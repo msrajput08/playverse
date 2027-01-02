@@ -178,3 +178,13 @@ test("reject cross-origin, stale, expired, forged and excessive requests", async
     await call("login", { ...sample, proof: "0".repeat(64) });
   assert.equal((await call("login", sample)).status, 429);
 });
+test("a late rejected request cannot erase a fresh login", async () => {
+  const { call, member } = setup();
+  const old = await call("register", sample);
+  const next = await call("login", sample, old.cookie);
+  const late = await member(old.cookie);
+  assert.equal(late.status, 401);
+  assert.equal(late.body.expired, true);
+  assert.deepEqual(late.raw, []);
+  assert.equal((await member(next.cookie)).status, 200);
+});

@@ -40,7 +40,8 @@ export async function proxy(req, env, send = fetch) {
     /(?:^|;\s*)__Host-pv-change=([a-f0-9-]{36})(?:;|$)/,
   )?.[1];
   if (!auth) {
-    if (!token || !marker) return cookies(failed(401), "");
+    if (!token || !marker)
+      return Response.json({ expired: true }, { status: 401, headers });
     if (req.headers.get("x-pv-change") !== marker) return failed(401);
   }
   const limit = auth ? 1500 : 10000;
@@ -85,7 +86,8 @@ export async function proxy(req, env, send = fetch) {
         headers,
         status: upstream.status,
       });
-      return upstream.status === 401 ? cookies(result, "") : result;
+      // Late responses must never clear the newer login of another tab.
+      return result;
     }
     if (!upstream.ok) return failed(upstream.status);
     const { issued, code } = await upstream.json();
