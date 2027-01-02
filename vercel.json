@@ -24,7 +24,7 @@
   ],
   "headers": [
     {
-      "source": "/account/:path*",
+      "source": "/account(.*)",
       "headers": [
         {
           "key": "Cache-Control",

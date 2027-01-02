@@ -93,3 +93,29 @@ test("guest and consent requests strip all identity and upstream cookies", async
     );
   }
 });
+test("a transient guest profile failure reuses one seat and never retries moves", async () => {
+  const seats = [];
+  const send = async (url, opts) => {
+    seats.push(opts.headers.get("x-playverse-seat"));
+    return seats.length === 1
+      ? new Response("unavailable", { status: 502 })
+      : Response.json({ member: false });
+  };
+  const result = await frontendProxy(
+    request("guest", {}, JSON.stringify({ op: "profile" })),
+    {},
+    send,
+  );
+  assert.equal(result.status, 200);
+  assert.ok(seats[0]);
+  assert.deepEqual(seats, [seats[0], seats[0]]);
+  assert.equal(result.headers.get("x-playverse-seat"), seats[0]);
+  seats.length = 0;
+  const rejected = await frontendProxy(
+    request("guest", {}, JSON.stringify({ op: "move" })),
+    {},
+    send,
+  );
+  assert.equal(rejected.status, 502);
+  assert.equal(seats.length, 1);
+});
