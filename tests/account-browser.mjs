@@ -1,3 +1,4 @@
+import { mockAds } from "./mock-ads.mjs";
 import { split, dir, origin, rewrite } from "./web-host.mjs";
 import { chromium } from "playwright";
 import { database } from "./db.js";
@@ -65,6 +66,7 @@ async function tab(width, ctx) {
       headers["set-cookie"] = res.headers.getSetCookie().join("\n");
     return r.fulfill({ status: res.status, body: await res.text(), headers });
   });
+  if (split) await mockAds(p);
   return p;
 }
 async function fill(p, pass, confirm = false) {

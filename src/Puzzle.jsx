@@ -1,4 +1,5 @@
 import { dimension } from "./metrics";
+import { useAdBreak } from "./useAdBreak.js";
 import { portal, link } from "./surface";
 import { track } from "./locale";
 import { lang, pageIndex, shareBase, local, t, name, detail } from "./locale";
@@ -326,6 +327,7 @@ export function Round({
     [clean, C] = useState(true),
     [step, S] = useState(0),
     [win, V] = useState(false);
+  useAdBreak(!!fen && (win || completed));
   const two = which === "deep" && !step;
   const turn = g.turn();
   function assist() {

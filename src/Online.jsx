@@ -1,4 +1,5 @@
 import { dimension } from "./metrics";
+import { useAdBreak } from "./useAdBreak.js";
 import { openRoom } from "./room";
 import { ClockValue, MatchStatus } from "./MatchStatus";
 import { moveConfirmed } from "./match";
@@ -475,6 +476,7 @@ export default function Online({
     };
   }, [canRepeat, offline, m?.id, paired, pending]);
 
+  useAdBreak(!!m?.result);
   const incomingDraw = live && m.draw && m.draw !== m.color;
   const showDraw = incomingDraw && !minimized && !sheet && !confirm;
   useEffect(() => {

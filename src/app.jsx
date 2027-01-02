@@ -1,4 +1,5 @@
 import { dimension } from "./metrics";
+import { useAdBreak } from "./useAdBreak.js";
 import { origin, preview } from "./frontend";
 import { Dashboard, useFriends } from "./Dashboard";
 import { watchAccount, hasLogin } from "./ui";
@@ -177,6 +178,7 @@ function Local({
     over = useMemo(() => status(g), [g, state.pgn]),
     turn = g.turn(),
     thinking = started && !over && bot && turn !== side;
+  useAdBreak(!!over && !state.fen && !state.archived);
   const show =
     review === null
       ? g
@@ -1137,11 +1139,11 @@ function App() {
             {...common}
           />
         )}
+        {!standalone && sponsor && (
+          <div className="game-ad-space" hidden={!!modal} ref={placeSponsor} />
+        )}
       </main>
       {!locked && !portal && (remote || widget) && <AnalyticsChoice />}
-      {!standalone && sponsor && (
-        <div className="game-ad-space" ref={placeSponsor} />
-      )}
       {!widget && !locked && (
         <div dangerouslySetInnerHTML={{ __html: languageLinks }} />
       )}

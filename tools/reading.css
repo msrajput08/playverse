@@ -258,8 +258,9 @@ details p {
   font: inherit;
   cursor: pointer;
 }
-[data-lesson-ad] iframe {
-  display: block;
-  border: 0;
-  margin: 1rem auto;
-}
+
+[data-lesson-ad] [hidden], [data-lesson-ad][hidden] { display: none !important; }
+[data-lesson-ad] [data-placement] { min-width: 0; padding-bottom: 28px; }
+[data-lesson-ad] small { display: block; font: 600 11px/24px system-ui; letter-spacing: .08em; }
+[data-creative] { margin: 0 auto; overflow: hidden; max-width: 100%; }
+[data-creative] iframe { display: block; border: 0; margin: 0 auto; }
