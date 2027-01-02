@@ -38,7 +38,9 @@
       return { width: "100%", height: 300 };
     }
 
-    return banners.find(unit => unit.width <= available());
+    return banners.find(
+      unit => unit.width <= available()
+    );
   }
 
   function creativeFor(unit) {
@@ -74,8 +76,14 @@
   const description = slot.querySelector("p");
   const label = slot.querySelector("small");
 
-  if (!allow || !dismiss || !area || !settings ||
-      !description || !label) return;
+  if (
+    !allow ||
+    !dismiss ||
+    !area ||
+    !settings ||
+    !description ||
+    !label
+  ) return;
 
   const key = "playverse.adsterra.v1";
   const duration = 90 * 86400000;
@@ -84,7 +92,6 @@
   let visible = false;
   let editing = false;
   let served = false;
-  let defaultAllowed = false;
 
   area.style.width = "100%";
   area.style.maxWidth = "100%";
@@ -93,7 +100,9 @@
 
   function read() {
     try {
-      const saved = JSON.parse(localStorage.getItem(key));
+      const saved = JSON.parse(
+        localStorage.getItem(key)
+      );
 
       if (
         saved?.expires > Date.now() &&
@@ -107,30 +116,6 @@
   }
 
   let choice = read();
-
-  function effectiveChoice() {
-    return choice ?? (defaultAllowed ? "allow" : null);
-  }
-
-  async function detectRegionPolicy() {
-    try {
-      const response = await fetch("/api/ad-policy", {
-        credentials: "omit",
-        cache: "no-store",
-        signal: AbortSignal.timeout(4000)
-      });
-
-      if (!response.ok) return;
-
-      const policy = await response.json();
-
-      defaultAllowed = policy.defaultAllowed === true;
-    } catch {
-      defaultAllowed = false;
-    } finally {
-      update();
-    }
-  }
 
   function removeAd() {
     area.replaceChildren();
@@ -149,28 +134,31 @@
           expires: Date.now() + duration
         })
       );
-    } catch {}
+    } catch {
+      try {
+        localStorage.removeItem(key);
+      } catch {}
+    }
 
     update();
   }
 
   function update() {
     const unit = selectUnit();
-    const permission = effectiveChoice();
 
     if (
       active &&
       (
-        permission !== "allow" ||
+        choice !== "allow" ||
         (!native && available() < active.width)
       )
     ) {
       removeAd();
     }
 
-    const ask = !permission || editing;
+    const ask = !choice || editing;
 
-    slot.hidden = !unit && !permission;
+    slot.hidden = !unit && !choice;
     description.hidden = !ask;
     label.hidden = !ask && !active;
 
@@ -183,7 +171,7 @@
       !unit ||
       served ||
       editing ||
-      permission !== "allow"
+      choice !== "allow"
     ) return;
 
     served = true;
@@ -272,13 +260,12 @@
   });
 
   window.addEventListener("pageshow", event => {
-    if (event.persisted) {
-      sync();
-      detectRegionPolicy();
-    }
+    if (event.persisted) sync();
   });
 
-  new ResizeObserver(update).observe(slot.parentElement);
+  new ResizeObserver(update).observe(
+    slot.parentElement
+  );
 
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
@@ -286,5 +273,4 @@
   }).observe(slot);
 
   update();
-  detectRegionPolicy();
 })();
