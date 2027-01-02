@@ -240,3 +240,26 @@ details p {
     padding: 14px 16px;
   }
 }
+
+[data-lesson-ad] {
+  margin-top: 3rem;
+  padding-block: 1.5rem;
+  border-top: 1px solid var(--edge);
+  text-align: center;
+  font-size: .88rem;
+}
+[data-lesson-ad] button {
+  margin: .3rem;
+  padding: .65rem 1rem;
+  background: transparent;
+  border: 1px solid var(--gold);
+  border-radius: .5rem;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+[data-lesson-ad] iframe {
+  display: block;
+  border: 0;
+  margin: 1rem auto;
+}

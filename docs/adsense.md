@@ -38,3 +38,13 @@ Run `npm ci` before local builds. Keep the existing Worker, login service, room 
 - The current analytics choice covers analytics only. Configure and test applicable consent, withdrawal and regional messages. For personalised ads in the EEA, UK and Switzerland, use a [Google-certified CMP with TCF](https://support.google.com/adsense/answer/13554116?hl=en). Review the Google Privacy & messaging options for other regions you serve.
 - Keep manual placements on useful editorial content and away from controls. Exclude game boards, invitations, chat, accounts, owner pages, embedded games and partner builds. Review [game placement guidance](https://support.google.com/adsense/answer/2768340?hl=en). Never click your own ads or ask players to click them.
 - After changes, run `npm test`, `npm run test:vercel`, `node tests/delivery.mjs`, `node tests/routes.mjs` and the Pages build if used. Set `CHROME_PATH` when using a standalone Chromium installation. The publishing tests validate both configured and empty IDs, all sitemap entries, redirect targets, policy links and the annotated chess lines.
+
+## Optional Adsterra lesson placements
+
+These are disabled by default. The two snippets are in `tools/lesson-ad.js`. No Adsterra script is shipped to the game, account, embed, portal, Cloudflare, guest or ordinary Vercel preview builds. The existing Google seller record is unchanged. Only add additional seller records supplied by the network.
+
+Before activation, confirm commercial hosting rights, adult ads disabled for both units, appropriate audience filtering and any required regional consent management. Confirm with Adsterra that the sandboxed frame and no-referrer settings are supported. The per-page prompt is separate from analytics and does not replace a required CMP.
+
+For an isolated local check, set `VERCEL_ENV=production` and `PLAYVERSE_ADSTERRA=enabled` for `npm run build:vercel`. Serve the output using a local browser test that maps the configured production origin to local files and intercepts all third-party traffic with simulated responses. Other origins are deliberately inactive. Check the native unit on `/learn/` and the 468 × 60 banner on a lesson with at least 468 pixels of space. Check decline, removal, narrow screens and privacy signals. Avoid real ad impressions and clicks during testing.
+
+Only after release approval, set `PLAYVERSE_ADSTERRA=enabled` for the Vercel production environment and redeploy. Remove the flag and rebuild to disable. No refresh timer is used.

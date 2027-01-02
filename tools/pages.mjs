@@ -151,9 +151,16 @@ for (const lang of codes)
   }
 const gamePaths = urls.map((url) => new URL(url).pathname);
 copyFileSync("tools/reading.css", dir + "/reading.css");
+const lessonAds =
+  target === "vercel" && !managed && !pagesBuild &&
+  process.env.VERCEL_ENV === "production" &&
+  process.env.PLAYVERSE_ADSTERRA === "enabled";
+if (lessonAds) copyFileSync("tools/lesson-ad.js", dir + "/lesson-ad.js");
+else rmSync(dir + "/lesson-ad.js", {force:true});
 for (const { path, html } of informationPages(
   origin,
   pagesBuild ? gameOrigin : origin,
+  lessonAds,
 )) {
   mkdirSync(dir + path, { recursive: true });
   writeFileSync(dir + path + "index.html", html);

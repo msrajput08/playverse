@@ -94,7 +94,17 @@ function contentFor(origin) {
     ],
   };
 }
-export function informationPages(base, gameHost = base) {
+function lessonAd(base, path) {
+  return `<aside hidden data-lesson-ad="${path === "/learn/" ? "native" : "banner"}" data-origin="${base}" aria-label="Advertisement">
+    <small>ADVERTISEMENT</small>
+    <p>Allow Adsterra to load an ad on this page? Its partners may use cookies, device data and your IP address to deliver and measure ads. <a href="/privacy/#adsterra">Privacy details</a></p>
+    <div data-creative></div>
+    <button type="button" data-allow>Allow on this page</button>
+    <button type="button" data-dismiss>Decline</button>
+  </aside><script defer src="/lesson-ad.js"></script>`;
+}
+
+export function informationPages(base, gameHost = base, lessonAds = false) {
   const content = contentFor(gameHost);
   const pages = Object.entries(content).map(([path, [description, body]]) => ({
     path,
@@ -119,7 +129,11 @@ export function informationPages(base, gameHost = base) {
 <body><header><a class="brand" href="/"><img alt="" width="34" height="34" src="/knight.svg">Playverse Chess</a><a href="/learn/">Learn</a><a class="play" href="/">Play chess →</a></header>
 <main><small>${study ? "CHESS PRACTICE" : "PLAYVERSE CHESS"}</small><h1>${title}</h1>
 ${body}
+${lessonAds && path === "/privacy/" ? `<h2 id="adsterra">Optional lesson ads</h2>
+<p>When you choose “Allow on this page”, Playverse loads an Adsterra unit through bauval.org. The provider and its partners receive network requests and may process your IP address, device information, cookies and identifiers for ad selection, measurement and fraud prevention. See <a href="https://adsterra.com/privacy-policy/" rel="noreferrer">Adsterra’s privacy policy</a>.</p>
+<p>Decline to skip the ad. Remove ad closes the frame and stops further activity in it. It cannot undo earlier requests. Browser settings let you clear stored site data. Your choice applies only to this page and is separate from optional game analytics.</p>` : ""}
 ${study && path !== "/learn/" ? '<p><a href="/learn/">← All lessons</a></p>' : ""}
+${lessonAds && study ? lessonAd(base, path) : ""}
 </main><footer>${siteLinks(path)}</footer></body></html>\n`;
     return { path, html };
   });
