@@ -45,6 +45,7 @@ async function tab(width) {
   });
   await p.routeWebSocket("**/*", (ws) => ws.close());
   await p.route("**/*", async (route) => {
+    if (new URL(route.request().url()).pathname.startsWith("/_vercel/")) return route.fulfill({status:200,contentType:"application/javascript",body:""});
     const req = route.request(),
       url = new URL(req.url());
     if (

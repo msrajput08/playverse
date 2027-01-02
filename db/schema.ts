@@ -50,6 +50,8 @@ export const matches = sqliteTable(
     nonce: text(),
     delta: integer(),
     draw: text(),
+    rematch: text(),
+    rematchOf: text().unique(),
   },
   (t) => [
     index("match_starts").on(t.started),

@@ -195,8 +195,13 @@ function ResultCard({ outcome }) {
           </bdi>
         </div>
       </div>
+      {outcome.extra}
       {again && (
-        <button className="again" onClick={again}>
+        <button
+          className={outcome.extra ? "anotherMatch" : "again"}
+          disabled={outcome.pending}
+          onClick={again}
+        >
           {label || t("Play again")} <ArrowRight />
         </button>
       )}

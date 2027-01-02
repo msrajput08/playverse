@@ -41,6 +41,7 @@ async function tab(width) {
       socket.onClose(() => peer.close(1000));
     });
   await p.route("**/*", async (route) => {
+    if (new URL(route.request().url()).pathname.startsWith("/_vercel/")) return route.fulfill({status:200,contentType:"application/javascript",body:""});
     const req = route.request(),
       url = new URL(req.url());
     if (
@@ -252,6 +253,14 @@ try {
     await click(b, "Accept draw");
     for (const p of [a, b]) await p.locator(".finish").waitFor();
     assert.deepEqual(errors, []);
+    await a.locator(".finish .repeatMatch .again").click();
+    await b
+      .locator(".finish")
+      .getByText("Accept rematch", { exact: true })
+      .click();
+    for (const p of [a, b]) await p.locator(".liveBoard").waitFor();
+    await black.getByRole("heading", { name: "Your move" }).waitFor();
+    console.log("Rematch with reversed colors passed");
     console.log("Socket move delivery, chat and draw passed");
   }
 } finally {

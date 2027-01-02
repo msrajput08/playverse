@@ -1,3 +1,4 @@
+import { rematch, windowMs } from "./rematch.js";
 import { friends } from "./friends.js";
 import { playerAccess } from "./accounts.js";
 import { sign, publish } from "./push.js";
@@ -65,7 +66,7 @@ export async function handle(request, db, now = Date.now(), runtime) {
     // returns its moves and both public seats without another round trip.
     const read = stmt(
       `SELECT m.id,m.white,m.black,m.updated,m.wc,m.bc,m.fen,m.chat,m.version,
-      m.mode,m.rated,m.result,m.reason,m.draw,m.delta,
+      m.mode,m.rated,m.result,m.reason,m.draw,m.delta,m.rematch,
       CASE WHEN m.version<>?1 OR m.result IS NOT NULL THEN m.moves END moves,
       w.alias wa,b.alias ba,w.bullet wb,w.blitz wz,w.rapid wr,b.bullet bb,b.blitz bz,b.rapid br
       FROM matches m
@@ -421,15 +422,42 @@ export async function handle(request, db, now = Date.now(), runtime) {
   const color = g.white === uid ? "w" : "b",
     side = g.fen.split(" ")[1];
   if (data.op === "room") {
-    if (!runtime?.key || g.result) return fail("Room unavailable", 409);
+    if (
+      !runtime?.key ||
+      (g.result && (data.after !== true || now >= g.updated + windowMs))
+    )
+      return fail("Room unavailable", 409);
     return reply({
       ticket: await sign(runtime.key, {
         kind: "seat",
         game: id,
         color,
-        expires: Date.now() + 1800000,
+        expires: Date.now() + (g.result ? g.updated + windowMs - now : 1800000),
       }),
     });
+  }
+  if (data.op === "rematch") {
+    if (
+      !(await rematch({
+        g,
+        color,
+        action: data.action,
+        now,
+        db,
+        stmt,
+        clock: pools[modeFor(g.mode)] * 1000,
+      }))
+    )
+      return fail("Rematch unavailable", 409);
+    const version = g.version;
+    g = await get();
+    if (
+      !g.rematch ||
+      (data.action === "accept" &&
+        !g.rematch.startsWith("next:") &&
+        g.version === version)
+    )
+      return fail("Opponent unavailable", 409);
   }
   // Match chat never changes the chess position version or turn clock.
   const chat = JSON.parse(g.chat);
@@ -729,6 +757,12 @@ export async function handle(request, db, now = Date.now(), runtime) {
     fen: g.fen,
     moves: JSON.parse(g.moves),
     result: g.result,
+    ...(g.result
+      ? {
+          rematch: g.rematch,
+          rematchMs: Math.max(0, g.updated + windowMs - now),
+        }
+      : {}),
     reason: g.reason,
     draw: g.draw === "declined" ? null : g.draw,
     declined: g.draw === "declined",
@@ -743,7 +777,9 @@ export async function handle(request, db, now = Date.now(), runtime) {
   };
   if (
     data.stream === true &&
-    ["move", "offer", "accept", "decline", "resign"].includes(data.op)
+    ["move", "offer", "accept", "decline", "resign", "rematch"].includes(
+      data.op,
+    )
   )
     view.packet = await publish(runtime, id, view);
   return reply(view);

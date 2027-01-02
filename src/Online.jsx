@@ -183,10 +183,16 @@ export default function Online({
     const old = current.current;
     if (
       old &&
-      (old.id !== response.id || old.version > response.version || old.result)
+      (old.id !== response.id ||
+        old.version > response.version ||
+        (old.result && (!response.result || old.version >= response.version)))
     )
       return;
     if (response.id) {
+      if (old?.result && !select && response.rematch?.startsWith("next:")) {
+        enterRematch(response.rematch.slice(5));
+        return;
+      }
       const trace = uncertain.current;
       if (trace) {
         setReceipt(moveConfirmed(trace, response) ? "confirmed" : "rejected");
@@ -237,7 +243,12 @@ export default function Online({
   }
   function push(state) {
     const old = current.current;
-    if (stale.current || !old || old.result) return;
+    if (stale.current || !old) return;
+    if (old.result) {
+      if (state.id === old.id && state.result && state.version > old.version)
+        accept(state, "rematch");
+      return;
+    }
     if (!state.id) {
       const chat = newestChat(old.chat, state.chat);
       if (chat !== old.chat) {
@@ -411,13 +422,63 @@ export default function Online({
     };
   }, []);
   const live = !!m && !m.result;
+  const [expired, expire] = useState("");
+  const canRepeat = !!(
+    m?.result &&
+    m.rematchMs > 0 &&
+    expired !== m.id &&
+    !select &&
+    m.rematch !== "closed" &&
+    !m.rematch?.startsWith("next:")
+  );
+  const connected = live || canRepeat;
+  function enterRematch(id) {
+    current.current = null;
+    buffered.current = null;
+    queued.current = null;
+    uncertain.current = null;
+    Set(null);
+    V(null);
+    Preview(null);
+    E("");
+    setReceipt(null);
+    setSheet(null);
+    minimize(false);
+    setResume(id);
+  }
+  useEffect(() => {
+    if (!canRepeat) return;
+    const timer = setTimeout(() => expire(m.id), m.rematchMs);
+    return () => clearTimeout(timer);
+  }, [canRepeat, m?.id, m?.version]);
+  useEffect(() => {
+    if (!canRepeat || offline || pending) return;
+    let timer,
+      disposed = false;
+    const sync = async () => {
+      if (!document.hidden) await send("poll");
+      if (!disposed) timer = setTimeout(sync, paired ? 15000 : 4500);
+    };
+    const wake = () => {
+      clearTimeout(timer);
+      if (!document.hidden) sync();
+    };
+    document.addEventListener("visibilitychange", wake);
+    timer = setTimeout(sync, paired ? 800 : 1600);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+    };
+  }, [canRepeat, offline, m?.id, paired, pending]);
+
   const incomingDraw = live && m.draw && m.draw !== m.color;
   const showDraw = incomingDraw && !minimized && !sheet && !confirm;
   useEffect(() => {
     if (!compact) setSheet(null);
   }, [compact]);
   useEffect(() => {
-    if (!live || offline) return;
+    if (!connected || offline) return;
     const id = m.id;
     const room = openRoom(id, roomReady, (state) => {
       if (current.current?.id === id) push(state);
@@ -429,10 +490,10 @@ export default function Online({
       stream.current = null;
       buffered.current = null;
     };
-  }, [live, m?.id, offline]);
+  }, [connected, m?.id, offline]);
   useEffect(() => {
-    lock(waiting || live || pending);
-  }, [live, waiting, pending]);
+    lock(waiting || live || pending || !!resume);
+  }, [live, waiting, pending, resume]);
   useEffect(() => {
     if ((!live && !waiting && !resume) || pending || offline) return;
     const opponent = live && m.fen.split(" ")[1] !== m.color;
@@ -780,7 +841,60 @@ export default function Online({
       />
     );
   }
+  const repeat = (action) => send("rematch", { action, stream: true });
+  const rematchControls = canRepeat ? (
+    <div className="repeatMatch">
+      {m.rematch ? (
+        <span role="status">
+          {t(m.rematch === m.color ? "Rematch sent" : "Rematch offered")}
+        </span>
+      ) : null}
+      <div>
+        {!m.rematch && (
+          <button
+            className="again"
+            disabled={pending || offline}
+            onClick={() => repeat("offer")}
+          >
+            {t("Rematch")}
+          </button>
+        )}
+        {m.rematch && m.rematch !== m.color && (
+          <button
+            className="again"
+            disabled={pending || offline}
+            onClick={() => repeat("accept")}
+          >
+            {t("Accept rematch")}
+          </button>
+        )}
+        {m.rematch && (
+          <button
+            disabled={pending || offline}
+            onClick={() => repeat(m.rematch === m.color ? "cancel" : "decline")}
+          >
+            {t(m.rematch === m.color ? "Cancel" : "Decline")}
+          </button>
+        )}
+      </div>
+      <small>
+        {t("Casual")} · {t("Switch sides")}
+      </small>
+    </div>
+  ) : m.rematch === "closed" ? (
+    <small role="status">{t("Rematch closed")}</small>
+  ) : null;
   function lobby() {
+    if (pending) return;
+    if (canRepeat && m.rematch) {
+      api("rematch", {
+        game: m.id,
+        action: m.rematch === m.color ? "cancel" : "decline",
+        stream: true,
+      }).catch(() => {});
+    }
+    busy.current?.controller.abort();
+    busy.current = null;
     Set(null);
     setSheet(null);
     minimize(false);
@@ -807,6 +921,9 @@ export default function Online({
                 winner: m.result,
                 side: m.color,
                 again: lobby,
+                label: t("Play another"),
+                extra: rematchControls,
+                pending,
               }
             }
             reservePremove={settings.premoves && live}
@@ -923,7 +1040,8 @@ export default function Online({
               setReview={V}
               fork={() => fork(show.fen())}
             />
-            <button className="primary" onClick={lobby}>
+            <div className="repeatRail">{rematchControls}</div>
+            <button className="primary" disabled={pending} onClick={lobby}>
               {t("Play another")}
             </button>
             {m.rated === 1 && (

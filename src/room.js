@@ -38,7 +38,11 @@ export function openRoom(game, status, receive) {
   }
   async function connect() {
     try {
-      const { ticket } = await api("room", { game }, controller.signal);
+      const { ticket } = await api(
+        "room",
+        { game, after: true },
+        controller.signal,
+      );
       if (closed || !ticket) return;
       const connection = (socket = new WebSocket(
         origin.replace("https:", "wss:") + "/api/room",

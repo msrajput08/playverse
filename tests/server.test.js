@@ -427,3 +427,40 @@ test("mutual consent, blocking, cooldown and private friend challenges", async (
   await send("a", "friendAction", { ref: third.ref, action: "decline" });
   assert.deepEqual(await send("b", "friends"), []);
 });
+test("rematch is private, casual, atomic, swaps seats and preserves the time control", async () => {
+  const { send, pair } = setup(),
+    { w, b, game } = await pair();
+  const act = (id, action, status = 200) =>
+    send(id, "rematch", { game, action }, status);
+  await act(w, "offer", 409);
+  await send(w, "resign", { game, version: 0 });
+  await act("c", "offer", 404);
+  await act(b, "accept", 409);
+  assert.equal((await act(w, "offer")).rematch, "w");
+  await act(w, "accept", 409);
+  const replies = await Promise.all([act(b, "accept"), act(b, "accept")]);
+  assert.equal(replies[0].rematch, replies[1].rematch);
+  const first = await send(w, "poll"),
+    second = await send(b, "poll");
+  assert.ok(first.id && first.id !== game);
+  assert.equal(first.id, second.id);
+  assert.equal(first.color, "b");
+  assert.equal(first.mode, "blitz");
+  assert.equal(first.wc, 300000);
+  assert.equal(first.rated, 0);
+  assert.equal((await send(b, "poll", { game })).rematch, "next:" + first.id);
+  await act(b, "accept", 409);
+});
+test("declines, cancellations, expiry and requeue block stale rematches", async () => {
+  for (const action of ["decline", "cancel", "expire", "join"]) {
+    const { send, pair, tick } = setup(),
+      { w, b, game } = await pair();
+    await send(w, "resign", { game, version: 0 });
+    await send(w, "rematch", { game, action: "offer" });
+    if (action === "expire") tick(91000);
+    else if (action === "join") await send(w, "join", { mode: "bullet" });
+    else await send(action === "cancel" ? w : b, "rematch", { game, action });
+    await send(b, "rematch", { game, action: "accept" }, 409);
+    assert.equal((await send(b, "profile")).active, null);
+  }
+});

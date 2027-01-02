@@ -179,6 +179,12 @@ Move a piece to begin.|Mueve una pieza para empezar.|शुरू करने �
 Game review|Análisis|खेल विश्लेषण|Análise|Partieanalyse|Analyse|Analisis|تحليل المباراة
 Analyze game|Analizar partida|विश्लेषण करें|Analisar partida|Partie analysieren|Analyser la partie|Analisis laga|حلل المباراة
 Back to game|Volver a la partida|खेल पर लौटें|Voltar à partida|Zurück zur Partie|Revenir au jeu|Kembali bermain|العودة للعب
+Rematch|Revancha|फिर खेलें|Revanche|Revanche|Revanche|Tanding ulang|إعادة المباراة
+Rematch sent|Revancha enviada|अनुरोध भेजा|Revanche enviada|Anfrage gesendet|Demande envoyée|Permintaan terkirim|تم إرسال الطلب
+Rematch offered|¿Otra partida?|दोबारा खेलने का अनुरोध|Jogar de novo?|Noch eine Partie?|Une revanche ?|Main lagi?|طلب إعادة المباراة
+Accept rematch|Aceptar revancha|स्वीकार करें|Aceitar revanche|Annehmen|Accepter|Terima|قبول
+Rematch closed|Solicitud cerrada|अनुरोध बंद हुआ|Pedido encerrado|Anfrage beendet|Demande fermée|Permintaan ditutup|انتهى الطلب
+Switch sides|Cambiar colores|रंग बदलेंगे|Trocar cores|Farbwechsel|Couleurs inversées|Tukar warna|تبديل الألوان
 Play another|Otra partida|फिर से खेलें|Jogar outra|Neue Partie|Rejouer|Main lagi|العب مجددًا
 Local player|Jugador local|स्थानीय खिलाड़ी|Jogador local|Lokal|Joueur local|Pemain lokal|لاعب محلي
 Checkmate|Jaque mate|शह और मात|Xeque-mate|Schachmatt|Échec et mat|Skakmat|كش مات
