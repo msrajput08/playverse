@@ -1,54 +1,159 @@
+
 <!doctype html>
 <html lang="en">
   <head>
     <meta name="google-site-verification" content="EBFT-y-ZAShAPlaF-7nKXNZL8fuHStwNAwhQO01GlIU" />
     <meta charset="UTF-8" />
+
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
+
     <meta name="theme-color" content="#0c0d13" />
+
     <meta
       name="description"
       content="Play free online chess with friends, challenge Stockfish, solve chess puzzles and review your games. Start playing as a guest on Playverse Chess."
     />
+
     <meta property="og:title" content="Playverse Chess" />
+
     <meta
       property="og:description"
       content="Play free online chess with friends, challenge Stockfish, solve chess puzzles and review your games. Start playing as a guest on Playverse Chess."
     />
+
     <meta
       property="og:image"
       content="https://playverse.minty-12-shar.workers.dev/daily.webp"
     />
+
     <link rel="icon" href="/knight.svg" type="image/svg+xml" />
+
     <title>Playverse Chess – Free Online Chess, Puzzles &amp; Analysis</title>
-    <link rel="canonical" href="https://playverse.minty-12-shar.workers.dev/" />
+
+    <link
+      rel="canonical"
+      href="https://playverse.minty-12-shar.workers.dev/"
+    />
+
     <meta name="robots" content="index, follow" />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://playverse.minty-12-shar.workers.dev/" />
+
+    <meta
+      property="og:url"
+      content="https://playverse.minty-12-shar.workers.dev/"
+    />
+
     <meta property="og:site_name" content="Playverse Chess" />
+
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Playverse Chess – Free Online Chess, Puzzles &amp; Analysis" />
-    <meta name="twitter:description" content="Play free online chess with friends, challenge Stockfish, solve chess puzzles and review your games. Start playing as a guest on Playverse Chess." />
-    <meta name="twitter:image" content="https://playverse.minty-12-shar.workers.dev/daily.webp" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Playverse Chess","url":"https://playverse.minty-12-shar.workers.dev/","description":"Play free online chess with friends, challenge Stockfish, solve chess puzzles and review your games. Start playing as a guest on Playverse Chess.","image":"https://playverse.minty-12-shar.workers.dev/daily.webp","genre":"Chess","gamePlatform":"Web browser","applicationCategory":"GameApplication","operatingSystem":"Any","inLanguage":"en","isAccessibleForFree":true}</script>
-    <!-- Google Tag Manager: load only after optional analytics consent -->
+
+    <meta
+      name="twitter:title"
+      content="Playverse Chess – Free Online Chess, Puzzles &amp; Analysis"
+    />
+
+    <meta
+      name="twitter:description"
+      content="Play free online chess with friends, challenge Stockfish, solve chess puzzles and review your games. Start playing as a guest on Playverse Chess."
+    />
+
+    <meta
+      name="twitter:image"
+      content="https://playverse.minty-12-shar.workers.dev/daily.webp"
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Playverse Chess",
+        "url": "https://playverse.minty-12-shar.workers.dev/",
+        "description": "Play free online chess with friends, challenge Stockfish, solve chess puzzles and review your games. Start playing as a guest on Playverse Chess.",
+        "image": "https://playverse.minty-12-shar.workers.dev/daily.webp",
+        "genre": "Chess",
+        "gamePlatform": "Web browser",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Any",
+        "inLanguage": "en",
+        "isAccessibleForFree": true
+      }
+    </script>
+
+    <!-- Analytics: load only after analytics consent -->
     <script>
       window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
+
+      function gtag() {
+        dataLayer.push(arguments);
+      }
+
+      function enableVercelAnalytics() {
+        if (
+          location.hostname !== "onlinechess-ten.vercel.app" ||
+          document.getElementById("playverse-vercel-analytics")
+        ) {
+          return;
+        }
+
+        window.va = window.va || function () {
+          (window.vaq = window.vaq || []).push(arguments);
+        };
+
+        const script = document.createElement("script");
+
+        script.id = "playverse-vercel-analytics";
+        script.defer = true;
+        script.src = "/_vercel/insights/script.js";
+
+        document.head.appendChild(script);
+      }
+
       function enablePlayverseAnalytics() {
-        if (navigator.globalPrivacyControl || navigator.doNotTrack === "1" || location.pathname.startsWith("/embed") || location.hash.startsWith('#invite=') || document.getElementById('playverse-gtm')) return;
-        gtag('consent', 'update', {analytics_storage:'granted',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
-        window.dataLayer.push({'gtm.start': Date.now(), event: 'gtm.js'});
-        const script = document.createElement('script');
-        script.id = 'playverse-gtm';
+        if (
+          navigator.globalPrivacyControl ||
+          navigator.doNotTrack === "1" ||
+          location.pathname.startsWith("/embed") ||
+          location.hash.startsWith("#invite=") ||
+          location.pathname.startsWith("/admin")
+        ) {
+          return;
+        }
+
+        // Enable Vercel Web Analytics on Vercel only
+        enableVercelAnalytics();
+
+        // Prevent duplicate Google Tag Manager loading
+        if (document.getElementById("playverse-gtm")) {
+          return;
+        }
+
+        gtag("consent", "update", {
+          analytics_storage: "granted",
+          ad_storage: "denied",
+          ad_user_data: "denied",
+          ad_personalization: "denied"
+        });
+
+        window.dataLayer.push({
+          "gtm.start": Date.now(),
+          event: "gtm.js"
+        });
+
+        const script = document.createElement("script");
+
+        script.id = "playverse-gtm";
         script.async = true;
-        script.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-KC76888H';
+        script.src =
+          "https://www.googletagmanager.com/gtm.js?id=GTM-KC76888H";
+
         document.head.appendChild(script);
       }
     </script>
   </head>
+
   <body style="margin: 0; background: #0c0d13">
     <div id="root"></div>
     <script type="module" src="/src/app.jsx"></script>
