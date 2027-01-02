@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
   readFileSync,
   writeFileSync,
@@ -29,6 +30,30 @@ const {
   managed,
   guest: dir === "dist/guest",
 });
+// A public, non-personal release marker verifies both independent deployments.
+// Cloudflare Workers Builds and Vercel can provide different CI metadata.
+const target = process.argv[3] === "vercel" ? "vercel" : "cloudflare";
+let commit =
+  target === "vercel"
+    ? process.env.VERCEL_GIT_COMMIT_SHA
+    : process.env.WORKERS_CI_COMMIT_SHA || process.env.CF_PAGES_COMMIT_SHA;
+if (!commit) {
+  try {
+    commit = execFileSync("git", ["rev-parse", "HEAD"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    // Source archives without Git metadata still build offline.
+  }
+}
+if (!/^[0-9a-f]{40}$/.test(commit || "")) commit = null;
+if (!pagesBuild && !managed && !dir.endsWith("/guest")) {
+  writeFileSync(
+    dir + "/release.json",
+    JSON.stringify({ target, commit }) + "\n",
+  );
+}
 const template = readFileSync(dir + "/index.html", "utf8")
   .replaceAll(gameOrigin, origin)
   .replace(

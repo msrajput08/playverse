@@ -18,6 +18,14 @@ try {
         "gamedistribution",
       ]) {
     const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+    if (id === "itch")
+      await p.addInitScript(() => {
+        Object.defineProperty(window, "localStorage", {
+          get() {
+            throw new DOMException("Storage denied", "SecurityError");
+          },
+        });
+      });
     const issues = [];
     p.setDefaultTimeout(13000);
     p.on("pageerror", (e) => {
@@ -139,6 +147,23 @@ try {
       );
       console.log("Official Bridge initialized");
     } else if (scripts[id]) assert.ok(await g.evaluate(() => window.done));
+    assert.equal(await g.locator(".onlineAction").count(), 0);
+    const nav = g.locator("nav");
+    const local = nav.getByRole("button", { name: "Pass & play", exact: true });
+    const botMoves = await g.locator(".moves").innerText();
+    await local.click();
+    await g.locator(".panel .primary").click();
+    for (const square of ["d2", "d4", "d7", "d5"]) {
+      await g.locator("[data-sq=" + square + "]").click();
+    }
+    await g.locator(".moves button").nth(1).waitFor();
+    const localMoves = await g.locator(".moves").innerText();
+    assert.match(localMoves, /d4[\s\S]*d5/);
+    await nav.getByRole("button", { name: "Play", exact: true }).click();
+    assert.equal(await g.locator(".moves").innerText(), botMoves);
+    await local.click();
+    assert.equal(await g.locator(".moves").innerText(), localMoves);
+    console.log(id, "local multiplayer + separate resume OK");
     if (id === "itch") {
       await g.locator(".duel").click();
       await g.getByText("Start challenge", { exact: true }).click();

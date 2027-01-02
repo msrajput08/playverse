@@ -90,3 +90,9 @@ Use Node 24, repository root, Other framework and the build and output settings 
 5. To roll back the frontend, use the previous Vercel production deployment or keep using the existing Worker site. Remove the old origin from the relay and proxy before relinquishing the Vercel domain.
 
 Run npm test and npm run test:vercel with Playwright Chromium installed. The browser tests reproduce the configured rewrites locally. For local WebSocket integration run npm ci --prefix tests/load, node tests/load/account.mjs and PV_ROOMS=1 node tests/latency.mjs --vercel. These tests use disposable data and do not measure public network latency.
+
+### Verify a shared release
+
+Connect both production projects to the main branch of `msrajput08/playverse`. Push once. The Vercel project can keep the name `onlinechess`. Do not push a duplicate commit to a second repository. The Worker uses `npm run build` and the root Wrangler configuration.
+
+After both builds finish, run `node tools/verify-release.mjs` from a clean checkout of the deployed commit, or pass the full commit SHA as the first argument. This read-only check requests both release markers and the matching start pages. If CI has neither a commit environment variable nor Git metadata, the marker contains null and verification fails. Check the provider build logs before retiring a previous deployment source. The managed account service is released separately.

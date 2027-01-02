@@ -21,3 +21,7 @@ GD_GAME_ID="your-issued-game-id" npm run build:gamedistribution
 ```
 
 Test each archive on its intended platform before submission. No automated test confers approval. The local tests mock SDK callbacks. To test Playgama with the official package instead, set BRIDGE_JS to the absolute path of @playgama/bridge/dist/playgama-bridge.js and run node tests/portals.mjs playgama. The test intercepts the CDN URL, blocks real telemetry and the remote clock and uses a disposable browser. It never requests paid advertising.
+
+Use **Pass & play** in the portal navigation for two people sharing one device. The game keeps this board separate from the Play tab. If an iframe blocks access to local storage, both games can still resume during the current session. Reloading that frame can clear unsaved games. The portal regression suite exercises both players and switches between the boards, including an itch.io frame with storage disabled.
+
+For an existing HTML5 listing update its game file in place. Keep public play links stable. If you originally submitted a hosted link, check it before starting a new application. The downloadable portal editions have no remote matchmaking. Use the full website when describing or demonstrating online games.

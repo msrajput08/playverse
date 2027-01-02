@@ -80,7 +80,12 @@ for (const target of ["vercel", "worker", "pages"])
         : origin;
     const managed = existsSync(".openai/hosting.json");
     for (const publisher of [undefined, id, ""]) {
-      const buildEnv = { ...process.env, ...env };
+      const buildEnv = {
+        ...process.env,
+        ...env,
+        VERCEL_GIT_COMMIT_SHA: "a".repeat(40),
+        WORKERS_CI_COMMIT_SHA: "b".repeat(40),
+      };
       if (publisher === undefined) delete buildEnv.ADSENSE_PUBLISHER_ID;
       else buildEnv.ADSENSE_PUBLISHER_ID = publisher;
       const expected =
@@ -91,6 +96,12 @@ for (const target of ["vercel", "worker", "pages"])
         ["tools/pages.mjs", dir, pages ? "--pages" : target],
         { env: buildEnv },
       );
+      if (pages || managed) assert.ok(!existsSync(dir + "/release.json"));
+      else
+        assert.deepEqual(JSON.parse(read("/release.json")), {
+          target: target === "vercel" ? "vercel" : "cloudflare",
+          commit: (target === "vercel" ? "a" : "b").repeat(40),
+        });
       const enabled = Boolean(expected) && !managed;
       assert.equal(existsSync(dir + "/ads.txt"), enabled);
       if (enabled)

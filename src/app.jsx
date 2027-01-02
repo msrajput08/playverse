@@ -41,7 +41,7 @@ const defaultMode = [
   "play",
   "challenge",
 ][idx];
-const gameKey = [2, 4, 9, 10].includes(idx) ? "game-" + idx : "game";
+const defaultGameKey = [2, 4, 9, 10].includes(idx) ? "game-" + idx : "game";
 function preset() {
   return start(idx !== 9, idx === 10 ? 0 : 2);
 }
@@ -145,6 +145,7 @@ function restore(game) {
   return g;
 }
 function Local({
+  gameKey,
   initial,
   settings,
   paint,
@@ -258,6 +259,9 @@ function Local({
       window.pvPlatform.activity(
         started && !ask && !over && review === null ? "start" : "stop",
       );
+    return () => {
+      if (portal) window.pvPlatform.activity("stop");
+    };
   }, [started, ask, over, review]);
   useEffect(() => {
     if (!thinking && hint !== "...") return;
@@ -333,16 +337,26 @@ function Local({
           <SlidersHorizontal />
         </button>
       </div>
-      <div className="tabs">
-        <button onClick={() => B(true)} className={computer ? "active" : ""}>
-          <Bot />
-          {t("Computer")}
-        </button>
-        <button onClick={() => B(false)} className={!computer ? "active" : ""}>
+      {gameKey === "portal-local" ? (
+        <div className="kicker">
           <UsersRound />
           {t("Pass & play")}
-        </button>
-      </div>
+        </div>
+      ) : (
+        <div className="tabs">
+          <button onClick={() => B(true)} className={computer ? "active" : ""}>
+            <Bot />
+            {t("Computer")}
+          </button>
+          <button
+            onClick={() => (portal ? go("local") : B(false))}
+            className={!computer ? "active" : ""}
+          >
+            <UsersRound />
+            {t("Pass & play")}
+          </button>
+        </div>
+      )}
       {computer ? (
         <>
           <section>
@@ -475,7 +489,7 @@ function Local({
           {picking ? (
             <>
               {config}
-              {!ask && (
+              {!ask && !standalone && (
                 <button className="onlineAction" onClick={() => go("online")}>
                   <Globe2 />
                   {t("Play online")}
@@ -714,6 +728,7 @@ function Recents({ locked, open }) {
 }
 function page() {
   const target = location.hash.slice(1) || defaultMode;
+  if (portal && target === "local") return "local";
   if (standalone && (target === "online" || target.startsWith("invite=")))
     return "play";
   if (["daily", "ladder", "deep"].includes(target)) return "puzzles";
@@ -743,6 +758,8 @@ function App() {
     [select, Q] = useState(null),
     [rev, R] = useState(0),
     [warn, W] = useState("");
+  // Keep a separate seat for shared-device games without replacing a bot match.
+  const gameKey = tab === "local" ? "portal-local" : defaultGameKey;
   const [targetFriend, setTargetFriend] = useState(null);
   const social = useFriends(profile?.member, modal === "account");
   const [seen, Seen] = useState(() => new Set(read("seen-guest", []))),
@@ -787,6 +804,7 @@ function App() {
     login = accountURL();
   function go(target, id = null, friend = null) {
     if (locked) return;
+    if (standalone && target === "online") return;
     if (guestBuild && target === "online")
       return window.location.assign(liveSite + local(0) + "#online");
     M("");
@@ -940,9 +958,9 @@ function App() {
       api("save", { ...value, puzzle }).catch(() => W("Sync failed · Retry"));
   }
   function localReplay(next) {
-    const current = read(gameKey, preset());
+    const current = read(defaultGameKey, preset());
     const back = current.returnTo || current;
-    save(gameKey, { ...next, returnTo: back.started ? back : null });
+    save(defaultGameKey, { ...next, returnTo: back.started ? back : null });
     R(rev + 1);
     go("play");
   }
@@ -970,6 +988,7 @@ function App() {
           <nav>
             {[
               ["play", "Play", Swords],
+              ...(portal ? [["local", "Pass & play", UsersRound]] : []),
               ["puzzles", "Puzzles", Jigsaw],
               ["online", "Online", Globe2],
             ]
@@ -1102,7 +1121,12 @@ function App() {
             <Puzzle {...common} seen={seen} />
           )
         ) : (
-          <Local key={rev} initial={read(gameKey, preset())} {...common} />
+          <Local
+            key={gameKey + ":" + rev}
+            gameKey={gameKey}
+            initial={read(gameKey, tab === "local" ? start(false) : preset())}
+            {...common}
+          />
         )}
       </main>
       {!locked && !portal && (remote || widget) && <AnalyticsChoice />}

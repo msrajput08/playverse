@@ -216,6 +216,15 @@ try {
 } catch {
   console.warn("Platform service unavailable. Guest play remains available.");
 }
+// Sandboxed portals may block all storage. Keep both boards in this iframe
+// for the current session without contacting another origin or overriding Bridge.
+if (!adapter.state) {
+  try {
+    if (!window.localStorage) adapter.state = Object.create(null);
+  } catch {
+    adapter.state = Object.create(null);
+  }
+}
 progress(25);
 try {
   await import("../src/app.jsx");
