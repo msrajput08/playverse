@@ -1,0 +1,242 @@
+:root {
+  color-scheme: dark;
+  --gold: #edc788;
+  --edge: #32473e;
+  --ink: #faf6eb;
+  --paper: #101714;
+  background: var(--paper);
+  color: #d2ded6;
+  font:
+    17px/1.68 system-ui,
+    sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at 25% 0, #20362c, transparent 40rem);
+  overflow-wrap: anywhere;
+}
+header,
+footer,
+main {
+  width: min(90%, 1000px);
+  margin: auto;
+}
+header,
+.site-links,
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+}
+header,
+footer {
+  font-size: 0.9rem;
+  padding: 18px 0;
+}
+header {
+  border-bottom: 1px solid var(--edge);
+}
+.brand {
+  margin-right: auto;
+  gap: 10px;
+  color: var(--ink);
+  font:
+    700 22px Georgia,
+    serif;
+  text-decoration: none;
+}
+footer {
+  border-top: 1px solid var(--edge);
+  padding: 30px 0 52px;
+}
+.site-links {
+  justify-content: center;
+}
+.site-links [aria-current] {
+  color: var(--ink);
+  font-weight: bold;
+}
+main {
+  max-width: 740px;
+  padding: clamp(32px, 6vw, 72px) 0;
+}
+a,
+summary,
+small {
+  color: var(--gold);
+  text-underline-offset: 4px;
+}
+a:hover,
+summary:hover {
+  color: white;
+}
+:focus-visible {
+  outline: 3px solid #b7edae;
+  outline-offset: 4px;
+}
+small {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+strong,
+h1,
+h2 {
+  color: var(--ink);
+}
+h1,
+h2,
+.lesson strong {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  line-height: 1.13;
+  text-wrap: balance;
+}
+h1 {
+  margin: 10px 0 24px;
+  font-size: clamp(38px, 6vw, 62px);
+  letter-spacing: -0.035em;
+}
+h2 {
+  margin: 1.4em 0 0.55em;
+  font-size: clamp(25px, 4vw, 31px);
+}
+p {
+  margin: 0 0 1em;
+}
+.play {
+  display: inline-block;
+  text-decoration: none;
+  background: var(--gold);
+  color: #122319;
+  font-weight: 700;
+  padding: 10px 16px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.play:hover {
+  background: #ffe6bc;
+  color: #142019;
+}
+header .play {
+  margin: 0;
+}
+.lesson,
+details {
+  display: block;
+  background: #192720;
+  border: 1px solid var(--edge);
+  padding: 18px 22px;
+  border-radius: 15px;
+  margin: 16px 0;
+  text-decoration: none;
+  color: #c8d7cf;
+}
+.lesson:hover {
+  border-color: var(--gold);
+}
+.lesson strong {
+  display: block;
+  font-size: 26px;
+  margin: 6px 0 10px;
+}
+.study {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 26px;
+  margin: 32px 0;
+}
+.study h2 {
+  margin: 0;
+}
+figure {
+  margin: 0;
+  min-width: 0;
+}
+figcaption {
+  text-align: center;
+  color: #c1cec5;
+  font-size: 0.84rem;
+  margin-top: 12px;
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  aspect-ratio: 1;
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 9px;
+}
+.board span {
+  display: grid;
+  place-items: center;
+  position: relative;
+  font:
+    10cqw/1 "DejaVu Sans",
+    "Segoe UI Symbol",
+    serif;
+  color: #161b1a;
+}
+.board .w {
+  color: #fffdf3;
+  -webkit-text-stroke: 0.28cqw #181e1a;
+}
+.board .dark {
+  background: #769685;
+}
+.board .light {
+  background: #ede2c6;
+}
+.board .mark {
+  background: #edb35d;
+}
+.board i,
+.board b {
+  position: absolute;
+  font: 700 2.35cqw/1 system-ui;
+  color: #182e24;
+  -webkit-text-stroke: 0;
+}
+.board i {
+  top: 3%;
+  left: 4%;
+}
+.board b {
+  bottom: 3%;
+  right: 4%;
+}
+summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+details p {
+  margin: 16px 0 0;
+}
+@media (max-width: 680px) {
+  .study {
+    grid-template-columns: 1fr;
+  }
+  .study figure {
+    width: min(100%, 410px);
+    justify-self: center;
+  }
+  header {
+    gap: 12px;
+  }
+  .brand {
+    width: 100%;
+  }
+  header .play {
+    margin-left: auto;
+  }
+  .lesson,
+  details {
+    padding: 14px 16px;
+  }
+}

@@ -304,6 +304,12 @@ function Account() {
         )}
       </section>
       {!code && (
+        <div className="account-links" lang="en" dir="ltr">
+          <a href="/privacy/" target="_blank" rel="noreferrer">Privacy policy</a>
+          <a href="/terms/" target="_blank" rel="noreferrer">Terms of use</a>
+        </div>
+      )}
+      {!code && (
         <a className="back" href={returnURL}>
           <ArrowLeft />
           {t("back")}

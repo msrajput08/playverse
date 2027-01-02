@@ -30,7 +30,15 @@ export function AnalyticsChoice() {
           {t(
             "Count page views, referral sources, games, time played and return visits?",
           )}
-          {!widget && " " + t("Includes Google Tag Manager.")}
+          {!widget && (
+            <>
+              {" "}
+              {t("Includes Google Tag Manager.")}{" "}
+              <a lang="en" href="/privacy/" target="_blank" rel="noreferrer">
+                Privacy policy
+              </a>
+            </>
+          )}
         </p>
       </div>
       <div className="privacy-actions">
