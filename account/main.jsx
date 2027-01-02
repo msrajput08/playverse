@@ -15,6 +15,7 @@ import "@fontsource-variable/outfit";
 import "./style.css";
 import { message } from "./words.js";
 
+const minPasswordLength = 8;
 const query = new URLSearchParams(location.search);
 const lang = codes.includes(query.get("lang")) ? query.get("lang") : "en";
 const t = (key) => message(key, lang);
@@ -91,7 +92,10 @@ function Account() {
       if (!logout) {
         const password = form.get("password");
         if (!login && password !== form.get("confirm")) return fail("mismatch");
-        if (!login && (Array.from(password).length < 15 || !password.trim()))
+        if (
+          !login &&
+          (Array.from(password).length < minPasswordLength || !password.trim())
+        )
           return fail("length");
         body.email = form.get("email").trim().toLowerCase();
         body.proof = await derive(body.email, password);
@@ -228,7 +232,7 @@ function Account() {
                           login ? "current-password" : "new-password"
                         }
                         required
-                        minLength={login ? 1 : 15}
+                        minLength={login ? 1 : minPasswordLength}
                         maxLength={128}
                         spellCheck="false"
                       />
@@ -250,6 +254,7 @@ function Account() {
                           type={show ? "text" : "password"}
                           dir="ltr"
                           name="confirm"
+                          minLength={minPasswordLength}
                           autoComplete="new-password"
                           maxLength={128}
                           required
