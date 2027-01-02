@@ -1,5 +1,10 @@
 
+// Playverse Chess - Adsterra integration.
+// Advertising consent is independent of analytics.
+
 (() => {
+  "use strict";
+
   const slot = document.querySelector("[data-lesson-ad]");
 
   if (
@@ -30,44 +35,8 @@
     }
   ];
 
-  const available = () =>
-    slot.parentElement.getBoundingClientRect().width;
-
-  function selectUnit() {
-    if (native) {
-      return { width: "100%", height: 300 };
-    }
-
-    return banners.find(
-      unit => unit.width <= available()
-    );
-  }
-
-  function creativeFor(unit) {
-    if (native) {
-      return `
-        <script async data-cfasync="false"
-          src="https://bauval.org/21/fa1d5b431aced3fdaaa1f94242a2fd62">
-        </script>
-        <div id="container-fa1d5b431aced3fdaaa1f94242a2fd62"></div>
-      `;
-    }
-
-    const options = {
-      ...unit,
-      format: "iframe",
-      params: {}
-    };
-
-    return `
-      <script>
-        window.atOptions = ${JSON.stringify(options)};
-      </script>
-      <script data-cfasync="false"
-        src="https://bauval.org/22/${unit.key}">
-      </script>
-    `;
-  }
+  const nativeKey =
+    "fa1d5b431aced3fdaaa1f94242a2fd62";
 
   const allow = slot.querySelector("[data-allow]");
   const dismiss = slot.querySelector("[data-dismiss]");
@@ -85,23 +54,48 @@
     !label
   ) return;
 
-  const key = "playverse.adsterra.v1";
+  const storageKey = "playverse.adsterra.v1";
   const duration = 90 * 86400000;
 
-  let active = null;
   let visible = false;
   let editing = false;
   let served = false;
+  let active = null;
+  let scriptStarted = false;
 
-  area.style.width = "100%";
-  area.style.maxWidth = "100%";
-  area.style.overflow = "hidden";
-  area.style.background = "transparent";
+  Object.assign(area.style, {
+    width: "100%",
+    maxWidth: "100%",
+    overflow: "hidden",
+    margin: "0 auto",
+    padding: "0",
+    textAlign: "center",
+    background: "transparent"
+  });
 
-  function read() {
+  function available() {
+    return slot.parentElement
+      .getBoundingClientRect().width;
+  }
+
+  function selectUnit() {
+    if (native) {
+      return {
+        width: "100%",
+        height: 300,
+        key: nativeKey
+      };
+    }
+
+    return banners.find(
+      unit => unit.width <= available()
+    );
+  }
+
+  function readChoice() {
     try {
       const saved = JSON.parse(
-        localStorage.getItem(key)
+        localStorage.getItem(storageKey)
       );
 
       if (
@@ -115,7 +109,7 @@
     return null;
   }
 
-  let choice = read();
+  let choice = readChoice();
 
   function removeAd() {
     area.replaceChildren();
@@ -126,21 +120,129 @@
     choice = value;
     editing = false;
 
+    let persisted = false;
+
     try {
       localStorage.setItem(
-        key,
+        storageKey,
         JSON.stringify({
           value,
           expires: Date.now() + duration
         })
       );
+
+      persisted = true;
     } catch {
       try {
-        localStorage.removeItem(key);
+        localStorage.removeItem(storageKey);
       } catch {}
     }
 
+    if (value === "decline") {
+      removeAd();
+
+      // Reload to stop already executed third-party
+      // scripts after advertising consent is withdrawn.
+      if (scriptStarted && persisted) {
+        location.reload();
+        return;
+      }
+    }
+
     update();
+  }
+
+  function createScript(url) {
+    const script = document.createElement("script");
+
+    script.src = url;
+    script.setAttribute("data-cfasync", "false");
+
+    script.addEventListener("load", () => {
+      console.info(
+        "[Playverse Ads] Adsterra script loaded"
+      );
+    });
+
+    script.addEventListener("error", () => {
+      console.warn(
+        "[Playverse Ads] Adsterra script failed to load"
+      );
+
+      removeAd();
+      label.hidden = true;
+    });
+
+    return script;
+  }
+
+  function loadNativeAd() {
+    const container = document.createElement("div");
+
+    container.id = "container-" + nativeKey;
+
+    Object.assign(container.style, {
+      width: "100%",
+      maxWidth: "100%",
+      margin: "0 auto"
+    });
+
+    const script = createScript(
+      "https://bauval.org/21/" + nativeKey
+    );
+
+    script.async = true;
+    script.setAttribute("fetchpriority", "high");
+
+    area.append(container);
+    area.append(script);
+  }
+
+  function loadBannerAd(unit) {
+    // Official Adsterra banner configuration.
+    window.atOptions = {
+      key: unit.key,
+      format: "iframe",
+      height: unit.height,
+      width: unit.width,
+      params: {}
+    };
+
+    const script = createScript(
+      "https://bauval.org/22/" + unit.key
+    );
+
+    script.async = false;
+
+    area.append(script);
+  }
+
+  function loadAd(unit) {
+    if (
+      served ||
+      !unit ||
+      choice !== "allow"
+    ) return;
+
+    served = true;
+    scriptStarted = true;
+    active = unit;
+
+    area.replaceChildren();
+
+    label.hidden = false;
+
+    console.info(
+      "[Playverse Ads] Loading",
+      native ? "Native Banner" :
+        unit.width + "x" + unit.height
+    );
+
+    if (native) {
+      loadNativeAd();
+    } else {
+      loadBannerAd(unit);
+    }
   }
 
   function update() {
@@ -159,6 +261,7 @@
     const ask = !choice || editing;
 
     slot.hidden = !unit && !choice;
+
     description.hidden = !ask;
     label.hidden = !ask && !active;
 
@@ -174,63 +277,7 @@
       choice !== "allow"
     ) return;
 
-    served = true;
-    active = unit;
-    label.hidden = false;
-
-    const frame = document.createElement("iframe");
-
-    frame.title = "Adsterra advertisement";
-    frame.sandbox = "allow-scripts allow-popups";
-    frame.referrerPolicy = "no-referrer";
-
-    frame.setAttribute("scrolling", "no");
-
-    frame.width = String(unit.width);
-    frame.height = String(unit.height);
-
-    Object.assign(frame.style, {
-      display: "block",
-      border: "0",
-      padding: "0",
-      overflow: "hidden",
-      background: "transparent",
-      maxWidth: "100%",
-      margin: "0 auto"
-    });
-
-    frame.srcdoc = `
-      <!doctype html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport"
-            content="width=device-width, initial-scale=1">
-          <meta name="referrer" content="no-referrer">
-
-          <style>
-            html, body {
-              margin: 0;
-              padding: 0;
-              overflow: hidden;
-              background: transparent;
-            }
-
-            iframe {
-              border: 0;
-              display: block;
-              margin: 0 auto;
-            }
-          </style>
-        </head>
-
-        <body>
-          ${creativeFor(unit)}
-        </body>
-      </html>
-    `;
-
-    area.append(frame);
+    loadAd(unit);
   }
 
   allow.addEventListener("click", () => {
@@ -248,19 +295,49 @@
   });
 
   function sync() {
-    choice = read();
+    choice = readChoice();
     editing = false;
+
+    if (choice !== "allow" && scriptStarted) {
+      removeAd();
+      location.reload();
+      return;
+    }
+
     update();
   }
 
   window.addEventListener("storage", event => {
-    if (event.key === key || event.key === null) {
+    if (
+      event.key === storageKey ||
+      event.key === null
+    ) {
       sync();
     }
   });
 
   window.addEventListener("pageshow", event => {
     if (event.persisted) sync();
+  });
+
+  // Keep provider-generated frames within the ad slot.
+  const observer = new MutationObserver(() => {
+    area.querySelectorAll("iframe").forEach(frame => {
+      frame.setAttribute("scrolling", "no");
+
+      Object.assign(frame.style, {
+        display: "block",
+        border: "0",
+        maxWidth: "100%",
+        margin: "0 auto",
+        overflow: "hidden"
+      });
+    });
+  });
+
+  observer.observe(area, {
+    childList: true,
+    subtree: true
   });
 
   new ResizeObserver(update).observe(
