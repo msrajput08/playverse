@@ -20,6 +20,10 @@
     {
       "source": "/api/events",
       "destination": "https://playverse.minty-12-shar.workers.dev/api/frontend/events"
+    },
+    {
+      "source": "/api/view",
+      "destination": "https://playverse.minty-12-shar.workers.dev/api/frontend/view"
     }
   ],
   "headers": [

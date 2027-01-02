@@ -23,7 +23,7 @@ function cookies(res, token) {
   return res;
 }
 
-export async function proxy(req, env, send = fetch) {
+export async function proxy(req, env, send = fetch, site = "cloudflare") {
   const path = new URL(req.url).pathname;
   if (
     req.method !== "POST" ||
@@ -72,6 +72,7 @@ export async function proxy(req, env, send = fetch) {
       signal: req.signal,
       headers: {
         origin,
+        "x-pv-website": site,
         "Content-Type": "application/json",
         ...(token ? { "x-pv-session": token } : {}),
       },

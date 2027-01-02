@@ -1,3 +1,4 @@
+import { dimension } from "./metrics";
 import { openRoom } from "./room";
 import { ClockValue, MatchStatus } from "./MatchStatus";
 import { moveConfirmed } from "./match";
@@ -171,6 +172,7 @@ export default function Online({
   const [paired, setPaired] = useState(false);
   const reconcile = useRef(false);
   function roomReady(value) {
+    dimension("link", value ? "socket_open" : "socket_lost");
     reconcile.current = true;
     if (busy.current?.op === "poll") {
       busy.current.controller.abort();
@@ -362,7 +364,8 @@ export default function Online({
       if (response.id) accept(response, op);
     } catch (e) {
       if (!stale.current && busy.current === request) {
-        if (op === "poll") failures.current++;
+        if (op === "poll" && ++failures.current === 1)
+          dimension("link", "sync_error");
         const refused =
           e.status >= 400 &&
           e.status < 500 &&

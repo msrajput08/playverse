@@ -23,7 +23,7 @@ test("Vercel serves the complete static build and forwards only player APIs", ()
   assert.equal(config.buildCommand, "npm run build:vercel");
   assert.deepEqual(
     config.rewrites,
-    ["account", "member", "guest", "events"].map((name) => ({
+    ["account", "member", "guest", "events", "view"].map((name) => ({
       source: "/api/" + name,
       destination: origin + "/api/frontend/" + name,
     })),

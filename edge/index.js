@@ -1,3 +1,4 @@
+import { usage } from "./usage.js";
 import { frontendProxy } from "./frontend.js";
 import { proxy } from "./accounts.js";
 // Public asset host and hibernating, read-only match fanout. This Worker
@@ -53,6 +54,29 @@ async function verify(raw, kind, env) {
 export default {
   async fetch(req, env, ctx) {
     const path = new URL(req.url).pathname;
+    if (path === "/api/view" || path === "/api/frontend/view") {
+      const site = path === "/api/view" ? origin : vercel;
+      if (
+        req.method !== "POST" ||
+        req.headers.get("origin") !== site ||
+        req.headers.get("content-type") !== "application/json" ||
+        req.headers.get("sec-fetch-site") === "cross-site"
+      )
+        return denied();
+      if (req.headers.get("dnt") === "1" || req.headers.get("sec-gpc") === "1")
+        return new Response(null, { status: 204 });
+      return fetch(service + "/api/events", {
+        method: "POST",
+        redirect: "error",
+        headers: {
+          origin,
+          "content-type": "application/json",
+          "x-pv-view": "1",
+          "x-pv-website": site === vercel ? "vercel" : "cloudflare",
+        },
+        body: '{"view":true}',
+      });
+    }
     if (path.startsWith("/api/frontend/")) return frontendProxy(req, env);
     if (path === "/api/account" || path === "/api/member")
       return proxy(req, env);
@@ -76,7 +100,16 @@ export default {
       )
         return denied();
       const scope = await verify(auth.slice(7), "totals", env);
-      return scope ? readTotals(env, scope) : denied();
+      if (!scope) return denied();
+      if (!scope.usage) return readTotals(env, scope);
+      const [rows, cloudflare] = await Promise.all([
+        readTotals(env, scope).then((r) => r.json()),
+        usage(env, scope.start, scope.end),
+      ]);
+      return Response.json(
+        { rows, cloudflare },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
     }
     if (path !== "/api/room") {
       const res = await env.ASSETS.fetch(req);

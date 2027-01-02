@@ -10,20 +10,20 @@ export function database(path = ":memory:") {
   return {
     prepare(q) {
       const s = d.prepare(q);
-      return {
-        bind(...values) {
-          return {
-            first: () => s.get(...values),
-            run: () => s.run(...values),
-            all: () => ({ results: s.all(...values) }),
-          };
-        },
+      const bind = (...values) => {
+        return {
+          readOnly: /^SELECT/i.test(q),
+          first: () => s.get(...values),
+          run: () => s.run(...values),
+          all: () => ({ results: s.all(...values) }),
+        };
       };
+      return { ...bind(), bind };
     },
     batch(ops) {
       d.exec("BEGIN");
       try {
-        let rows = ops.map((x) => x.run());
+        let rows = ops.map((x) => (x.readOnly ? x.all() : x.run()));
         d.exec("COMMIT");
         return rows;
       } catch (e) {

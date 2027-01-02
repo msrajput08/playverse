@@ -67,6 +67,8 @@ const lessonAds =
 if (lessonAds) copyFileSync("tools/lesson-ad.js", dir + "/lesson-ad.js");
 else rmSync(dir + "/lesson-ad.js", {force:true});
 
+const stats= !managed && !pagesBuild && !dir.endsWith("/guest")?'<script defer src="/public-stats.js"></script>':"";
+if(stats)copyFileSync("tools/public-stats.js",dir+"/public-stats.js");
 const urls = [];
 const redirects = [];
 const robots = readFileSync("public/robots.txt", "utf8").replace(
@@ -141,7 +143,7 @@ for (const lang of codes)
       )
       .replace(
         "</head>",
-        `<title>${title}</title>${path === "/" ? meta : ""}
+        `${stats}<title>${title}</title>${path === "/" ? meta : ""}
  <meta name="description" content="${description}">
  <link rel="canonical" href="${url}">
  ${tags}
@@ -165,7 +167,7 @@ for (const { path, html } of informationPages(
   lessonAds,
 )) {
   mkdirSync(dir + path, { recursive: true });
-  writeFileSync(dir + path + "index.html", html);
+  writeFileSync(dir + path + "index.html",html.replace("</head>",stats+"</head>"));
   urls.push(origin + path);
 }
 if (pagesBuild) {

@@ -14,6 +14,8 @@ async function guest(width, height) {
   page.setDefaultTimeout(24000);
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/*", async (route) => {
+    if (new URL(route.request().url()).pathname === "/api/view")
+      return route.fulfill({ status: 204 });
     const req = route.request(),
       path = new URL(req.url()).pathname;
     if (path === "/api/play") {

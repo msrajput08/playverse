@@ -41,7 +41,14 @@ async function tab(width) {
       socket.onClose(() => peer.close(1000));
     });
   await p.route("**/*", async (route) => {
-    if (new URL(route.request().url()).pathname.startsWith("/_vercel/")) return route.fulfill({status:200,contentType:"application/javascript",body:""});
+    if (new URL(route.request().url()).pathname === "/api/view")
+      return route.fulfill({ status: 204 });
+    if (new URL(route.request().url()).pathname.startsWith("/_vercel/"))
+      return route.fulfill({
+        status: 200,
+        contentType: "application/javascript",
+        body: "",
+      });
     const req = route.request(),
       url = new URL(req.url());
     if (

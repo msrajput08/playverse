@@ -41,8 +41,10 @@ export async function frontendProxy(req, env, send = fetch) {
       }),
       env,
       send,
+      "vercel",
     );
   }
+  headers.set("x-pv-website", "vercel");
   if (endpoint === "guest") copy("x-playverse-seat");
   else {
     copy("sec-gpc");

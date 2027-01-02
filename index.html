@@ -90,41 +90,12 @@
         dataLayer.push(arguments);
       }
 
-      function enableVercelAnalytics() {
-        if (
-          location.hostname !== "onlinechess-ten.vercel.app" ||
-          document.getElementById("playverse-vercel-analytics") ||
-          navigator.globalPrivacyControl ||
-          navigator.doNotTrack === "1" ||
-          location.pathname.startsWith("/embed") ||
-          location.pathname.startsWith("/admin") ||
-          location.hash.startsWith("#invite=")
-        ) {
-          return;
-        }
-
-        window.va = window.va || function () {
-          (window.vaq = window.vaq || []).push(arguments);
-        };
-
-        const script = document.createElement("script");
-
-        script.id = "playverse-vercel-analytics";
-        script.defer = true;
-        script.src = "/_vercel/insights/script.js";
-
-        document.head.appendChild(script);
-      }
-
-      // Enable Vercel Web Analytics by default.
-      // Independent of the optional analytics consent popup.
-      enableVercelAnalytics();
-
       // Google Analytics / GTM: explicit consent required.
       function enablePlayverseAnalytics() {
         if (
           navigator.globalPrivacyControl ||
           navigator.doNotTrack === "1" ||
+          window.top !== window ||
           location.pathname.startsWith("/embed") ||
           location.hash.startsWith("#invite=") ||
           location.pathname.startsWith("/admin")

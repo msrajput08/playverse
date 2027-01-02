@@ -23,6 +23,7 @@ export const players = sqliteTable(
     cacheKey: text(),
     username: text().unique(),
     ping: integer().notNull().default(0),
+    queuedAt: integer(),
     active: text(),
   },
   (t) => [index("queue_active").on(t.queue, t.ping)],
@@ -52,6 +53,9 @@ export const matches = sqliteTable(
     draw: text(),
     rematch: text(),
     rematchOf: text().unique(),
+    host: text(),
+    waitMs: integer(),
+    country: text(),
   },
   (t) => [
     index("match_starts").on(t.started),
@@ -155,3 +159,8 @@ export const friendships = sqliteTable(
     index("friends_out").on(t.sender, t.state),
   ],
 );
+
+export const observations = sqliteTable("observations", {
+  bucket:integer().notNull(), host:text().notNull(), metric:text().notNull(), segment:text().notNull(),
+  total:integer().notNull(), ms:integer().notNull(),
+}, t=>[primaryKey({columns:[t.bucket,t.host,t.metric,t.segment]})]);

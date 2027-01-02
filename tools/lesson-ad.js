@@ -155,6 +155,10 @@
   function createScript(url) {
     const script = document.createElement("script");
 
+    const signal = kind => window.dispatchEvent(new CustomEvent("pv-ad-event",{detail:[kind,native?"native":"banner"]}));
+    signal("ad_request");
+    script.addEventListener("load",()=>signal("ad_load"),{once:true});
+    script.addEventListener("error",()=>signal("ad_error"),{once:true});
     script.src = url;
     script.setAttribute("data-cfasync", "false");
 

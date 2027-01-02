@@ -8,6 +8,7 @@
     "binding": "ASSETS",
     "run_worker_first": [
       "/api/room",
+      "/api/view",
       "/api/frontend/*",
       "/account/*",
       "/api/account",

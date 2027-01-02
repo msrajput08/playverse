@@ -1,3 +1,4 @@
+import { dimension } from "./metrics";
 import { origin, preview } from "./frontend";
 import { Dashboard, useFriends } from "./Dashboard";
 import { watchAccount, hasLogin } from "./ui";
@@ -239,6 +240,7 @@ function Local({
   function launch() {
     window.pvPlatform?.betweenRounds?.();
     track("game_started", computer ? "computer" : "local");
+    if (computer) dimension("difficulty", String(strength + 1));
     const fresh = start(computer, strength, computer ? color : "w");
     window.scrollTo({ top: 0, behavior: "smooth" });
     set({ ...fresh, started: true });
@@ -458,6 +460,7 @@ function Local({
               }
               const fresh = start(computer, strength, "w");
               track("game_started", computer ? "computer" : "local");
+              if (computer) dimension("difficulty", String(strength + 1));
               fresh.flip = flip;
               setHistory([g.move(m)]);
               sound();
@@ -1136,7 +1139,9 @@ function App() {
         )}
       </main>
       {!locked && !portal && (remote || widget) && <AnalyticsChoice />}
-      {!standalone && sponsor && <div className="game-ad-space" ref={placeSponsor} />}
+      {!standalone && sponsor && (
+        <div className="game-ad-space" ref={placeSponsor} />
+      )}
       {!widget && !locked && (
         <div dangerouslySetInnerHTML={{ __html: languageLinks }} />
       )}

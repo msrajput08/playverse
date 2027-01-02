@@ -28,7 +28,14 @@ try {
     viewport: { width: 390, height: 830 },
   });
   await context.route("**/*", async (r) => {
-    if (new URL(r.request().url()).pathname.startsWith("/_vercel/")) return r.fulfill({status:200,contentType:"application/javascript",body:""});
+    if (new URL(r.request().url()).pathname === "/api/view")
+      return r.fulfill({ status: 204 });
+    if (new URL(r.request().url()).pathname.startsWith("/_vercel/"))
+      return r.fulfill({
+        status: 200,
+        contentType: "application/javascript",
+        body: "",
+      });
     const req = r.request(),
       u = new URL(req.url()),
       headers = await req.allHeaders();

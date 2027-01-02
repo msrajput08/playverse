@@ -4,7 +4,7 @@ import { playerAccess } from "./accounts.js";
 import { sign, publish } from "./push.js";
 import { replies } from "../src/chatState.js";
 import { admin, events, record } from "./metrics.js";
-import { route, pathFor } from "../src/catalog.js";
+import { origin as gameOrigin, route, pathFor } from "../src/catalog.js";
 import { publicGuest } from "./guest.js";
 import { screen, assess } from "./fair.js";
 import { Chess } from "chess.js";
@@ -39,6 +39,8 @@ export async function handle(request, db, now = Date.now(), runtime) {
   if (!data || typeof data !== "object")
     return json({ error: "Invalid request" }, 400);
   const playerId = runtime?.playerId;
+  const host = runtime?.host ?? "unknown";
+  const country = runtime?.country ?? null;
   const member = playerId || request.headers.get("oai-authenticated-user-id");
   const guest = request.headers
     .get("cookie")
@@ -301,8 +303,8 @@ export async function handle(request, db, now = Date.now(), runtime) {
       white = parseInt(gid[0], 16) % 2 === 0;
     await db.batch([
       stmt(
-        `INSERT INTO matches(id,white,black,mode,rated,fen,moves,positions,started,updated,wc,bc,version)
-      SELECT ?,${white ? "a.id,b.id" : "b.id,a.id"},?,0,?,'[]',?,?,?,?,?,0
+        `INSERT INTO matches(id,white,black,mode,rated,fen,moves,positions,started,updated,wc,bc,version,host,country,waitMs)
+      SELECT ?,${white ? "a.id,b.id" : "b.id,a.id"},?,0,?,'[]',?,?,?,?,?,0,?,?,NULL
       FROM players a JOIN players b ON a.id!=b.id
       WHERE a.id=? AND a.active IS NULL AND b.active IS NULL AND b.queue=? AND b.ping>?
       AND (b.inviteRef IS NULL OR EXISTS (SELECT 1 FROM friendships f WHERE f.ref=b.inviteRef
@@ -315,6 +317,8 @@ export async function handle(request, db, now = Date.now(), runtime) {
         now,
         ms,
         ms,
+        host,
+        country,
         uid,
         ticket,
         now - 45000,
@@ -347,8 +351,9 @@ export async function handle(request, db, now = Date.now(), runtime) {
       if (data.rated && !member)
         return fail("Sign in to play rated games.", 403);
       await stmt(
-        "UPDATE players SET queue=?,ping=?,inviteRef=NULL WHERE id=? AND active IS NULL",
+        "UPDATE players SET queue=?,ping=?,queuedAt=?,inviteRef=NULL WHERE id=? AND active IS NULL",
         mode + (data.rated ? ":rated" : ":open"),
+        now,
         now,
         uid,
       ).run();
@@ -373,8 +378,8 @@ export async function handle(request, db, now = Date.now(), runtime) {
       await db.batch([
         stmt("UPDATE players SET ping=? WHERE id=? AND queue=?", now, uid, q),
         stmt(
-          `INSERT INTO matches(id,white,black,mode,rated,fen,moves,positions,started,updated,wc,bc,version)
- SELECT ?,${white ? "a.id,b.id" : "b.id,a.id"},?,?,?,'[]',?,?,?,?,?,0
+          `INSERT INTO matches(id,white,black,mode,rated,fen,moves,positions,started,updated,wc,bc,version,host,country,waitMs)
+ SELECT ?,${white ? "a.id,b.id" : "b.id,a.id"},?,?,?,'[]',?,?,?,?,?,0,?,?,CASE WHEN b.queuedAt IS NULL THEN NULL ELSE max(0,?-b.queuedAt) END
  FROM players a JOIN players b ON a.queue=b.queue AND a.id!=b.id
  WHERE a.id=? AND a.queue=? AND a.active IS NULL AND b.active IS NULL AND b.ping>?
  ORDER BY abs(a.${clock}-b.${clock}),b.ping LIMIT 1`,
@@ -387,6 +392,9 @@ export async function handle(request, db, now = Date.now(), runtime) {
           now,
           ms,
           ms,
+          host,
+          country,
+          now,
           uid,
           q,
           now - 10000,
@@ -445,6 +453,8 @@ export async function handle(request, db, now = Date.now(), runtime) {
         now,
         db,
         stmt,
+        host,
+        country,
         clock: pools[modeFor(g.mode)] * 1000,
       }))
     )
@@ -797,6 +807,16 @@ export default {
           }),
       );
     if (path === "/api/events") return events(request, env.DB);
+    const host =
+      request.headers.get("x-pv-website") === "vercel"
+        ? "vercel"
+        : request.headers.get("origin") === gameOrigin
+          ? "cloudflare"
+          : "legacy";
+    const country =
+      host === "cloudflare" && /^[A-Z]{2}$/.test(request.cf?.country)
+        ? request.cf.country
+        : null;
     const account = path === "/api/account" || path === "/api/member";
     const api = account || path === "/api/play" || path === "/api/guest";
     const page =
@@ -813,6 +833,8 @@ export default {
         key: env.PLAYVERSE_ROOM_SIGNING_KEY,
         ctx,
         playerId,
+        host,
+        country,
       });
     let res;
     try {
@@ -833,6 +855,7 @@ export default {
           page ? "page" : account ? "play" : path.slice(5),
           res.status,
           Date.now() - start,
+          host,
         ).catch(() => {}),
       );
     return res;

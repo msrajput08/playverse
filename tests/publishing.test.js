@@ -152,8 +152,9 @@ for (const target of ["vercel", "worker", "pages"])
         assert.doesNotMatch(html, /adsbygoogle|noindex/);
         if (path !== "/") assert.doesNotMatch(html, /google-adsense-account/);
         if (target === "vercel") assert.ok(!html.includes(origin));
-        if (!games.includes(path))
-          assert.doesNotMatch(html, /<script|googletagmanager/);
+        const script='<script defer src="/public-stats.js"></script>';
+        assert.equal(html.split(script).length-1, pages||managed?0:1);
+        if(!games.includes(path))assert.doesNotMatch(html.replace(script,""), /<script|googletagmanager/);
         for (const target of Object.keys(sections))
           assert.ok(html.includes('href="' + target + '"'));
         for (const [, target] of html.matchAll(/href="(\/[^"]*\/)"/g))

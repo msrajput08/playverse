@@ -4,7 +4,17 @@ export const windowMs = 90000;
 // Only called after checking the original seat. The two seat assignments and
 // the result link commit together. No matchmaking queue or client-supplied
 // opponent, time control, rating flag or colour participates in the new match.
-export async function rematch({ g, color, action, now, db, stmt, clock }) {
+export async function rematch({
+  g,
+  color,
+  action,
+  now,
+  db,
+  stmt,
+  host,
+  country,
+  clock,
+}) {
   if (
     !g.result ||
     now >= g.updated + windowMs ||
@@ -43,8 +53,8 @@ export async function rematch({ g, color, action, now, db, stmt, clock }) {
     fen = new Chess().fen();
   await db.batch([
     stmt(
-      `INSERT INTO matches(id,white,black,mode,rated,fen,moves,positions,started,updated,wc,bc,version,rematchOf)
-    SELECT ?,black,white,mode,0,?,'[]',?,?,?,?,?,0,id FROM matches
+      `INSERT INTO matches(id,white,black,mode,rated,fen,moves,positions,started,updated,wc,bc,version,rematchOf,host,country)
+    SELECT ?,black,white,mode,0,?,'[]',?,?,?,?,?,0,id,?,? FROM matches
     WHERE id=? AND result IS NOT NULL AND rematch=? AND version=?
     AND (SELECT count(*) FROM players WHERE id IN (?,?) AND active IS NULL AND (queue IS NULL OR ping<?))=2
     ON CONFLICT(rematchOf) DO NOTHING`,
@@ -55,6 +65,8 @@ export async function rematch({ g, color, action, now, db, stmt, clock }) {
       now,
       clock,
       clock,
+      host,
+      country,
       g.id,
       other,
       g.version,

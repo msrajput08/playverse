@@ -1,3 +1,4 @@
+import { dimension } from "./metrics";
 import { portal, link } from "./surface";
 import { track } from "./locale";
 import { lang, pageIndex, shareBase, local, t, name, detail } from "./locale";
@@ -358,6 +359,7 @@ export function Round({
       }
       g.undo();
     }
+    dimension("failed", which);
     sound("hit");
     M(
       lang === "en"

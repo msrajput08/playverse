@@ -102,3 +102,22 @@ test("online matches use UTC start and finish independently across midnight", as
     ],
   );
 });
+test("snapshot is private, explicit and consistent", async () => {
+  const e = env(),
+    headers = { ...owner, "x-pv-export": "snapshot" };
+  const fetch = (h) => worker.fetch(req(range, h, { action: "backup" }), e);
+  assert.equal((await fetch({})).status, 401);
+  assert.equal((await fetch({ ...headers, origin })).status, 403);
+  assert.equal((await fetch(owner)).status, 400);
+  await e.DB.prepare(
+    "insert or replace into preferences values('optional',1)",
+  ).run();
+  const r = await fetch(headers);
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("cache-control"), /no-store/);
+  const data = await r.json();
+  assert.equal(data.counts.preferences, 1);
+  assert.equal(Object.keys(data.records).length, 12);
+  for (const [k, rows] of Object.entries(data.records))
+    assert.equal(data.counts[k], rows.length);
+});

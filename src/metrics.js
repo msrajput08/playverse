@@ -56,6 +56,7 @@ function source() {
     const u = new URL(document.referrer);
     if (u.origin === origin) return "internal";
     const host = u.hostname;
+    if (/(^|\.)google\./.test(host)) return "google";
     if (/(^|\.)(google|bing|duckduckgo|yahoo)\./.test(host)) return "search";
     if (
       /(^|\.)(facebook|instagram|whatsapp|reddit|x|youtube|t\.co)\b/.test(host)
@@ -91,14 +92,71 @@ function begin() {
         ].includes(channel)
       ? channel
       : "web";
+  const ua = navigator.userAgent;
   const events = [
+    [
+      "device",
+      /iPad|Tablet|Android(?!.*Mobile)/i.test(ua)
+        ? "Tablet"
+        : /Mobi|iPhone/i.test(ua)
+          ? "Mobile"
+          : "Desktop",
+    ],
+    [
+      "os",
+      /Android/.test(ua)
+        ? "Android"
+        : /iPhone|iPad/.test(ua)
+          ? "iOS"
+          : /Mac/.test(ua)
+            ? "Mac"
+            : /Windows/.test(ua)
+              ? "Windows"
+              : /Linux/.test(ua)
+                ? "Linux"
+                : "Other",
+    ],
+    [
+      "browser",
+      /Edg/.test(ua)
+        ? "Edge"
+        : /Firefox/.test(ua)
+          ? "Firefox"
+          : /Chrome/.test(ua)
+            ? "Chrome"
+            : /Safari/.test(ua)
+              ? "Safari"
+              : "Other",
+    ],
     ["page", source()],
     ["distribution", platform],
   ];
   try {
     const today = Math.floor(Date.now() / 86400000),
       before = Number(localStorage.getItem(last));
+    const campaign = new URLSearchParams(location.search).get("utm_campaign");
+    if (
+      /^(launch|chess|daily|puzzles|friends|summer|winter|producthunt|poki|itch|playgama)$/.test(
+        campaign || "",
+      )
+    )
+      events.push(["campaign", campaign]);
     if (before !== today) {
+      const first = Number(localStorage.getItem(key + ".first")) || today;
+      localStorage.setItem(key + ".first", String(first));
+      const diff = today - first;
+      if ([1, 7, 30].includes(diff)) events.push(["cohort", "D" + diff]);
+      if (
+        before === 0 ||
+        Math.floor((today + 3) / 7) !== Math.floor((before + 3) / 7)
+      )
+        events.push(["active", "week"]);
+      if (
+        before === 0 ||
+        new Date(today * 86400000).toISOString().slice(0, 7) !==
+          new Date(before * 86400000).toISOString().slice(0, 7)
+      )
+        events.push(["monthly", "month"]);
       events.push([
         "visit",
         !before
@@ -149,8 +207,10 @@ export function initMetrics() {
       visible = null;
       viewed = false;
       try {
-        if (choice() !== "allow" || privacySignal() || denied)
+        if (choice() !== "allow" || privacySignal() || denied) {
           localStorage.removeItem(last);
+          localStorage.removeItem(key + ".first");
+        }
       } catch {}
     }
   }
@@ -161,7 +221,21 @@ export function initMetrics() {
     }
   });
 }
+const starts = new Map();
+export function dimension(kind, value) {
+  if (!import.meta.env.PORTAL) send([kind, value]);
+}
 export function activity(event, mode) {
   if (import.meta.env.PORTAL) return;
-  if (event === "start" || event === "finish") send([event, mode]);
+  if (event === "start") {
+    starts.set(mode, performance.now());
+    send([event, mode]);
+  }
+  if (event === "finish") {
+    const elapsed = starts.has(mode)
+      ? Math.min(86400000, Math.round(performance.now() - starts.get(mode)))
+      : 0;
+    starts.delete(mode);
+    send([event, mode, elapsed]);
+  }
 }
